@@ -48,6 +48,14 @@ export async function verifyWorkspaceSync(page, url) {
     assert.equal(project.description, 'Remote context');
     expectedRevision = project.revision;
 
+    // A confirmation for the old revision must never authorize removal of new work.
+    await button('Project settings').click();
+    await page.getByRole('menuitem', { name: 'Delete project' }).click();
+    await write('update_project', { projectId, name: 'Externally renamed' });
+    await wake();
+    await page.locator('.project-heading h1').filter({ hasText: 'Externally renamed' }).waitFor();
+    assert.ok(await button('Delete project').isDisabled(), 'An external edit must invalidate the old confirmation');
+    await button('Keep project').click();
     await view('Components');
     const { note } = await write('create_note', { taskId: taskIds.root, title: 'Original call', markdown: 'Discussion' });
     await wake();
@@ -62,12 +70,32 @@ export async function verifyWorkspaceSync(page, url) {
     assert.equal(await heading.inputValue(), 'Local call');
     assert.equal((await call('get_note', { noteId: note.id })).note.title, 'Remote call');
     await button('Use current version').click();
+    await button('Delete note').click();
+    await write('update_note', { noteId: note.id, markdown: 'Updated while confirming' });
+    await wake();
+    await page.getByRole('dialog', { name: 'Delete this note?' }).getByText(/This project changed/).waitFor();
+    await button('Keep note').click();
     await button('Close notes').click();
-    await text('Remote call').waitFor();
+    await text('Remote call').click();
+    await button('Delete note').click();
+    await page.getByRole('dialog', { name: 'Delete this note?' }).getByRole('button', { name: 'Delete note' }).click();
+    await text('No notes yet').waitFor();
+    await button('Close notes').click();
+    const remaining = await call('list_notes', { taskId: taskIds.root });
+    assert.equal(remaining.total, 0);
+    expectedRevision = remaining.revision;
     console.log('PASS remote note and project changes preserve local edits until explicit review');
 
     await button('Changed on Gantt').click();
     const editor = page.getByRole('textbox', { name: 'Task title' });
+    await button('Delete task').click();
+    await write('update_task', { taskId: taskIds.child, priority: 'high' });
+    await wake();
+    const confirm = page.getByRole('dialog', { name: 'Delete this task?' });
+    await confirm.getByText(/This project changed/).waitFor();
+    assert.ok(await confirm.getByRole('button', { name: 'Delete task' }).isDisabled());
+    await button('Keep task').click();
+    console.log('PASS project, note and task deletion confirmations cannot apply to newer revisions');
     await page.route('**/api/workspace', route => route.abort());
     await wake();
     await text('API · Reconnecting').waitFor({ state: 'attached' });
