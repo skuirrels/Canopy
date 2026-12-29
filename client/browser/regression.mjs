@@ -203,6 +203,43 @@ try {
     if (process.env.CANOPY_CAPTURE) await page.screenshot({ path: 'tmp/components-' + width + '.png' });
   }
   await scan('components');
+  // The single card action must work even before the component has a note.
+  const notesCard = page.getByRole('article', { name: 'Component: Another component' });
+  const notesAction = notesCard.locator('.epic-notes');
+  assert.equal(await notesCard.locator('.epic-component-actions button').count(), 1);
+  await button(page, 'Call notes Add notes from a call for component Another component').press('Enter');
+  await page.getByText('No notes yet').waitFor();
+  const noteTitle = page.getByRole('textbox', { name: 'Note title' });
+  const closeNote = async () => {
+    await button(page, 'Close notes').click();
+    await page.locator('.notes-dialog').waitFor({ state: 'hidden' });
+  };
+  await button(page, 'New note').click();
+  await noteTitle.fill('Kickoff');
+  await button(page, 'Markdown').click();
+  await page.getByLabel('Note Markdown').fill('**Initial** plan');
+  await closeNote();
+  await button(page, 'Kickoff Initial plan 1 note for component Another component').click();
+  assert.equal(await noteTitle.inputValue(), 'Kickoff');
+  await button(page, 'New note').click();
+  await page.getByRole('textbox', { name: 'Note title' }).and(page.locator('input:placeholder-shown')).waitFor();
+  const longTitle = 'Follow-up decisions and outstanding actions for the next meeting';
+  await noteTitle.fill(longTitle);
+  await page.getByLabel('Note Markdown').fill('## Next steps');
+  await closeNote();
+  await page.reload();
+  await notesAction.getByText('2 notes').waitFor();
+  assert.equal(await notesAction.locator('strong').textContent(), longTitle);
+  await notesAction.getByText('Next steps').waitFor();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await notesAction.scrollIntoViewIfNeeded();
+  assert.ok(await notesAction.evaluate(el => el.scrollWidth <= el.clientWidth), 'Note count fits on mobile');
+  await notesAction.click();
+  assert.equal(await noteTitle.inputValue(), longTitle);
+  await closeNote();
+  await page.setViewportSize({ width: 1366, height: 820 });
+  await scan('multiple call notes');
+  console.log('PASS empty, single and multiple call notes, latest note after reload and mobile access');
   await button(page, 'Open Tasks for component Release').click();
   await page.locator('.component-task-list .epic-task-row').first().waitFor();
   await button(page, 'All components').click();
