@@ -3,12 +3,12 @@
 Local-only GitHub contract subset, generated from the checked-in consumed
 OpenAPI subset and made stateful. Owning-mock discovery required unavailable
 Postman sign-in; official GitHub contracts are the source. Do not deploy this
-mock: it deliberately reads an explicit local fixture file and actual fixture
-Git objects via child_process. It contains no runtime application fallback data.
+mock. It handles the checks and protection contract in the Postman sandbox.
+A loopback Node fixture handles Git objects, GraphQL and changes to pull requests.
 
 Run `python3 scripts/factory-delivery-regression.py`. The script starts Postman
-simulation with `CANOPY_DELIVERY_FIXTURE` pointing to its temporary configuration,
-uses the emitted listening event to resolve its API address, then runs the real
+simulation, passes its emitted address to the local fixture along with the
+temporary configuration file in `CANOPY_DELIVERY_FIXTURE`, then runs the real
 .NET adapter, native DuckDB, real HTTP Git transport and real application restart
 probes against it. No real GitHub mutations or paid model calls occur.
 

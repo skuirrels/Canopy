@@ -188,7 +188,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Create a task. In an empty project componentTitle creates its first parent in the same transaction. Omit parentId in that case."
       }
     },
     "/api/items/{id}": {
@@ -6133,7 +6134,7 @@
           "Software Factory configuration"
         ],
         "summary": "Keep a build",
-        "description": "Merges the build's commit into the project's local base branch and marks the task done. Refuses when the branch is checked out with uncommitted changes or the merge conflicts. expectedRevision is the build's revision.",
+        "description": "Keeps the tested commit on its captured local branch. Requires current, stable checks, unchanged inputs and an unchanged base. Choose completedStatusId when multiple columns count as completed. A missing completion destination blocks Keep. expectedRevision is the build's revision.",
         "parameters": [
           {
             "name": "id",
@@ -6577,6 +6578,29 @@
           }
         }
       }
+    },
+    "/api/workflow-defaults": {
+      "get": {
+        "tags": [
+          "Planner.Api"
+        ],
+        "summary": "Read the configured workflow for new projects",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkflowDefault"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6812,6 +6836,12 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "componentTitle": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -15182,6 +15212,18 @@
           },
           "truncated": {
             "type": "boolean"
+          },
+          "baseCommit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "patch": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -15269,6 +15311,9 @@
           "changeRequest",
           "previousRunId",
           "nextRunId",
+          "testedCommit",
+          "targetBranch",
+          "targetRepository",
           "keptInto",
           "keptCommit",
           "taskDone",
@@ -15396,6 +15441,18 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "testedCommit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "targetBranch": {
+            "type": "string"
+          },
+          "targetRepository": {
+            "type": "string"
           }
         }
       },
@@ -15470,6 +15527,13 @@
               "string"
             ],
             "format": "int64"
+          },
+          "completedStatusId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         },
         "additionalProperties": false
@@ -15669,6 +15733,25 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "WorkflowDefault": {
+        "required": [
+          "name",
+          "color",
+          "isCompleted"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "isCompleted": {
+            "type": "boolean"
           }
         }
       }

@@ -1,0 +1,8 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/api/workflow-defaults"
+method: GET
+headers:
+  Accept: application/json
+examples: ./.resources/Read the configured workflow for new projects.resources/examples
+order: 3000

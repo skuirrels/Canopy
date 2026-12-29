@@ -51,6 +51,7 @@ export function parsePlan(markdown, source) {
    const titleCol = col(['requirement','task','title','task title']);
    const idCol = col(['id','key','requirement id','task id']);
    const acceptanceCol = col(['acceptance','acceptance criteria','acceptance test','expected result']);
+   const verificationCol = col(['verification method','verification','how to verify']);
    const priorityCol = col(['pri','priority']);
    const dependenciesCol = col(['dependencies','depends on','prerequisites']);
    const phaseCol = col(['phase','delivery phase']);
@@ -64,6 +65,7 @@ export function parsePlan(markdown, source) {
     const body = headers.map((h,c) => `**${h}:** ${row[c] ?? ''}`).join('\n\n');
     const dependencies = dependenciesCol < 0 ? [] : clean(row[dependenciesCol] ?? '').split(/[,;\s]+/).filter(v => v && !['none','—','-'].includes(v.toLowerCase()));
     const item = task(key, `${idCol < 0 ? '' : key + ': '}${title}`, body, acceptanceCol < 0 ? '' : row[acceptanceCol] ?? '', priorityCol < 0 ? '' : clean(row[priorityCol] ?? ''), dependencies, index+1);
+    item.verificationMethod = verificationCol < 0 ? '' : (row[verificationCol] ?? '').trim();
     item.phase = phaseCol < 0 ? '' : clean(row[phaseCol] ?? '');
    }
    lastTask = null; continue;
@@ -92,6 +94,8 @@ export function parsePlan(markdown, source) {
    lastTask.markdown += '\n' + line;
    const acceptance = line.match(/^\s*(?:[-*]\s*)?Acceptance(?: criteria)?\s*:\s*(.+)$/i);
    if (acceptance) lastTask.acceptance = acceptance[1].trim();
+   const method = line.match(/^\s*(?:[-*]\s*)?(?:Verification method|Verification|How to verify)\s*:\s*(.+)$/i);
+   if (method) lastTask.verificationMethod = method[1].trim();
    const dependency = line.match(/^\s*(?:[-*]\s*)?(?:Depends on|Dependencies)\s*:\s*(.+)$/i);
    if (dependency) lastTask.dependencyKeys = clean(dependency[1]).split(/[,;\s]+/).filter(Boolean);
   }

@@ -39,7 +39,10 @@ public sealed class FactoryDispatchService(IWorkspaceStore store, IFactoryEnviro
     {
         var saved = await store.WriteAsync(data =>
         {
-            var run = Find(data, id); run.Cancel(input.ExpectedRevision);
+            var run = Find(data, id);
+            if (data.FactoryStepRuns.Any(x => x.RunId == id && x.KeepIntent() is not null))
+                throw new RuleException("Reconcile the pending Keep before cancelling.", 409);
+            run.Cancel(input.ExpectedRevision);
             foreach (var child in Children(data, id).Where(x => x.Active)) child.Cancel();
             if (!run.Active) End(data, run, "cancelled", null);
         }, ct);
@@ -63,6 +66,7 @@ public sealed class FactoryDispatchService(IWorkspaceStore store, IFactoryEnviro
             var stage = data.FactoryStageRuns.Single(x => x.Id == step.StageRunId);
             var definition = run.Snapshot.Environment.Definition.Stages.Single(x => x.Id == stage.StageId).Steps.Single(x => x.Id == step.StepId);
             if (definition.Kind != "manual") throw new RuleException("This is not a human approval step.");
+            if (run.Snapshot.Guided is not null) throw new RuleException("Use the guided build decision controls.", 409);
             step.Decide(input.RequestId, input.Approved, input.Note);
             if (FactoryParallel.Enabled(run))
             {

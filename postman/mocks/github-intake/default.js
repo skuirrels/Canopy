@@ -1,11 +1,14 @@
-// Local-only contract fixture. Explicit file input is controlled by the regression runner.
-// Do not deploy: fs is intentional and the fixture is not an application data source.
-const http = require('http'), fs = require('fs');
-const file = process.env.CANOPY_INTAKE_FIXTURE;
-if (!file) throw new Error('Supply an isolated CANOPY_INTAKE_FIXTURE file.');
+// Test-only state is supplied by the local regression runner.
+const http = require('http');
+let fixture;
 http.createServer((req, res) => {
- const url = new URL(req.url, 'http://localhost'), fixture = JSON.parse(fs.readFileSync(file, 'utf8'));
+ const url = new URL(req.url, 'http://localhost');
  const send = (code, value) => { res.writeHead(code, {'Content-Type':'application/json'}); res.end(JSON.stringify(value)); };
+ if (req.method==='PUT' && url.pathname==='/__fixture') {
+  fixture=req.body;
+  return send(200,{configured:true});
+ }
+ if(!fixture) return send(400,{message:'No intake fixture supplied'});
  if (req.method !== 'GET') return send(501,{message:'This integration is read-only.'});
  if (fixture.mode === 'hanging') return setTimeout(() => send(503,{message:'Delayed provider'}), 4000);
  if (fixture.mode === 'html') {res.writeHead(502,{'Content-Type':'text/html'});return res.end('<h1>Bad gateway</h1>');}

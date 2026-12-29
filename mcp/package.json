@@ -1,6 +1,6 @@
 {
   "name": "@canopy/planner-mcp",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -15,16 +15,16 @@
     "test:integration": "node tests/integration.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "2.4.0",
-    "@tiptap/core": "3.32.0",
-    "@tiptap/extension-table": "3.32.0",
-    "@tiptap/extension-task-item": "3.32.0",
-    "@tiptap/extension-task-list": "3.32.0",
-    "@tiptap/markdown": "3.32.0",
-    "@tiptap/starter-kit": "3.32.0",
+    "@modelcontextprotocol/server": "2.6.0",
+    "@tiptap/core": "3.35.3",
+    "@tiptap/extension-table": "3.35.3",
+    "@tiptap/extension-task-item": "3.35.3",
+    "@tiptap/extension-task-list": "3.35.3",
+    "@tiptap/markdown": "3.35.3",
+    "@tiptap/starter-kit": "3.35.3",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "2.4.0"
+    "@modelcontextprotocol/client": "2.6.0"
   }
 }

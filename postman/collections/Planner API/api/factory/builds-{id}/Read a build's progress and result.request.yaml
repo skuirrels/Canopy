@@ -1,0 +1,12 @@
+$kind: http-request
+description: Phase is one of starting, writing, testing, checking, yourTurn, kept, changesRequested, finished, failed or stopped.
+url: "{{baseUrl}}/api/factory/builds/:id"
+method: GET
+headers:
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: "{{buildId}}"
+    disabled: false
+    description: "(Required) "
+order: 1000

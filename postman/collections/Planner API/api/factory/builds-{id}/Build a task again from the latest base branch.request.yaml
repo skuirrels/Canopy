@@ -1,0 +1,21 @@
+$kind: http-request
+description: Sets aside a build that is waiting for you, for example because the base branch changed and it no longer merges, and starts a new build of the task from the base branch as it is now. Returns the new build. expectedRevision is the build's revision; retrying with the same requestId returns the same new build.
+url: "{{baseUrl}}/api/factory/builds/:id/again"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: "{{buildId}}"
+    disabled: false
+    description: "(Required) "
+body:
+  type: json
+  content: |-
+    {
+      "requestId": "{{$guid}}",
+      "expectedRevision": {{buildRevision}},
+      "completedStatusId": null
+    }
+order: 4000

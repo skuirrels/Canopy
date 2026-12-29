@@ -170,7 +170,7 @@ public static class FactoryEndpoints
             .WithSummary("Read a build's progress and result").WithDescription("Phase is one of starting, writing, testing, checking, yourTurn, kept, changesRequested, finished, failed or stopped.")
             .ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         group.MapPost("/builds/{id:guid}/keep", (Guid id, KeepBuild input, FactoryBuildService service, CancellationToken ct) => service.Keep(id, input, ct))
-            .WithSummary("Keep a build").WithDescription("Merges the build's commit into the project's local base branch and marks the task done. Refuses when the branch is checked out with uncommitted changes or the merge conflicts. expectedRevision is the build's revision.")
+            .WithSummary("Keep a build").WithDescription("Keeps the tested commit on its captured local branch. Requires current, stable checks, unchanged inputs and an unchanged base. Choose completedStatusId when multiple columns count as completed. A missing completion destination blocks Keep. expectedRevision is the build's revision.")
             .ProducesProblem(400).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         group.MapPost("/builds/{id:guid}/changes", (Guid id, RequestBuildChanges input, FactoryBuildService service, CancellationToken ct) => service.RequestChanges(id, input, ct))
             .WithSummary("Ask for changes to a build").WithDescription("Declines a build waiting for you, or follows a failed one, and starts a revision from its committed result with your note. Returns the new build. expectedRevision is the build's revision.")

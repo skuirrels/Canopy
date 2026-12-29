@@ -9,29 +9,31 @@ namespace Planner.Api.Application;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record StartBuild(Guid RequestId, long ExpectedRevision);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record KeepBuild(Guid RequestId, long ExpectedRevision);
+public sealed record KeepBuild(Guid RequestId, long ExpectedRevision, Guid? CompletedStatusId = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record RequestBuildChanges(Guid RequestId, long ExpectedRevision, string Note);
 
 public sealed record BuildFile(string Path, int? Added, int? Removed, bool New);
-public sealed record BuildChanges(IReadOnlyList<BuildFile> Files, bool Truncated);
+public sealed record BuildChanges(IReadOnlyList<BuildFile> Files, bool Truncated, string? BaseCommit = null, string? Patch = null);
 public sealed record BuildTest(string Command, string State, int? ExitCode, string Output);
 public sealed record BuildSummary(Guid RunId, Guid ItemId, string Title, long Revision, string State, string Phase, string? FailedWhile,
     string? Problem, string Agent, string? Model, BuildChanges? Changes, string? BuilderReport, string? ReviewReport, IReadOnlyList<BuildTest> Tests,
-    string? ChangeRequest, Guid? PreviousRunId, Guid? NextRunId, string? KeptInto, string? KeptCommit, bool TaskDone, DateTime CreatedAt, DateTime? FinishedAt);
+    string? ChangeRequest, Guid? PreviousRunId, Guid? NextRunId, string? TestedCommit, string TargetBranch, string TargetRepository, string? KeptInto, string? KeptCommit, bool TaskDone, DateTime CreatedAt, DateTime? FinishedAt);
 public sealed record BuildListItem(Guid RunId, Guid ItemId, string Title, string Phase, DateTime CreatedAt);
 
 // The git side of a guided build: what changed in its working copy, and merging the committed result into the base branch.
 public interface IBuildRepository
 {
-    Task<BuildChanges?> Changes(FactoryRun run, CancellationToken ct);
+    Task<BuildChanges?> Changes(FactoryRun run, string? tested, CancellationToken ct);
     Task<string> Candidate(FactoryRun run, CancellationToken ct);
-    Task<string> Keep(FactoryRun run, string message, CancellationToken ct);
+    Task<string> Plan(FactoryRun run, string candidate, Guid requestId, CancellationToken ct);
+    Task Apply(FactoryRun run, PendingKeep intent, CancellationToken ct);
+    Task<bool> Contains(FactoryRun run, string commit, CancellationToken ct);
 }
 
 // One path from a task to a kept result: Build prepares and starts a run, Keep merges its commit and marks the task done,
 // and asking for changes starts a revision from the previous result.
-public sealed class FactoryBuildService(IWorkspaceStore store, FactoryRunService runs, FactoryDispatchService dispatch, IBuildRepository repository)
+public sealed class FactoryBuildService(IWorkspaceStore store, FactoryRunService runs, FactoryDispatchService dispatch, IBuildRepository repository, IVerificationEnvironment verification, ILogger<FactoryBuildService> log)
 {
     private static readonly HashSet<string> Active = ["prepared", "queued", "running", "waiting", "cancelling"];
 
@@ -41,27 +43,116 @@ public sealed class FactoryBuildService(IWorkspaceStore store, FactoryRunService
         return await Start(detail, input.RequestId, ct);
     }
 
+    // One backend owns the database. Serialize reconciliation with new Keep attempts,
+    // while the persisted step reservation excludes other decisions across restarts.
+    private static readonly SemaphoreSlim MergeGate = new(1, 1);
+
+    private static VerificationContext? Tested(WorkspaceData data, FactoryRun run)
+    {
+        var commands = Steps(data, run).Where(x => x.Step.Kind == "command").ToList();
+        VerificationContext? tested = null;
+        foreach (var (_, step) in commands)
+        {
+            var receipt = data.VerificationReceipts.SingleOrDefault(x => x.StepRunId == step.Id);
+            tested ??= receipt?.After;
+            if (step.State != "succeeded" || receipt?.Matches(tested, step) != true) return null;
+        }
+        return tested;
+    }
+
+    private static void RequireCurrent(WorkspaceData data, FactoryRun run)
+    {
+        var env = run.Snapshot.Environment;
+        var connection = data.AgentConnections.SingleOrDefault(x => x.ProjectId == run.ProjectId);
+        if (FactoryQualityService.Source(data, run) != FactoryQualityService.CapturedSource(run)
+            || connection?.RepositoryPath != env.RepositoryPath || connection.BaseRef != env.BaseRef
+            || data.Items.Single(x => x.Id == run.ItemId).Title != run.Snapshot.Title)
+            throw new RuleException("The work order or target changed. Build again.", 409);
+        FactoryExecutionPolicyService.Require(data, run);
+    }
+
     public async Task<BuildSummary> Keep(Guid runId, KeepBuild input, CancellationToken ct)
     {
-        var data = await store.ReadAsync(ct); var run = Guided(data, runId);
-        var (step, _) = Acceptance(data, run);
-        if (step.DecisionRequestId == input.RequestId) return await Summary(runId, ct);
-        Rules.Revision(input.ExpectedRevision, run.Revision);
-        if (run.State != "waiting" || step.State != "waiting") throw new RuleException("This build isn't waiting for you to keep it.", 409);
-        var branch = run.Snapshot.Environment.BaseRef;
-        var commit = await repository.Keep(run, $"Merge Canopy build: {run.Snapshot.Title}", ct);
+        await MergeGate.WaitAsync(ct);
+        try
+        {
+            var data = await store.ReadAsync(ct);
+            var run = Guided(data, runId);
+            var (step, _) = Acceptance(data, run);
+            if (step.KeepIntent() is { } pending)
+            {
+                await Reconcile(run, pending);
+                var reconciled = await Summary(runId, ct);
+                if (reconciled.KeptCommit != pending.Commit)
+                    throw new RuleException("The previous merge did not land. Refresh the build and retry.", 409);
+                return reconciled;
+            }
+            if (step.DecisionRequestId == input.RequestId && step.Decision == true) return await Summary(runId, ct);
+            Rules.Revision(input.ExpectedRevision, run.Revision);
+            if (run.State != "waiting" || step.State != "waiting" || input.RequestId == Guid.Empty)
+                throw new RuleException("This build is not waiting for a valid decision.", 409);
+            RequireCurrent(data, run);
+            var tested = Tested(data, run) ?? throw new RuleException("No stable passing checks for this change. Build again.", 409);
+            if (await repository.Candidate(run, ct) != tested.HeadCommit || await verification.Observe(run, ct) != tested)
+                throw new RuleException("The tested code or configuration changed. Build again.", 409);
+            var commit = await repository.Plan(run, tested.HeadCommit, input.RequestId, ct);
+            var status = Completion(data, run, input.CompletedStatusId);
+            var intent = new PendingKeep(input.RequestId, tested.HeadCommit, commit, status.Id);
+            await store.WriteAsync(saved =>
+            {
+                var current = Guided(saved, runId);
+                Rules.Revision(input.ExpectedRevision, current.Revision);
+                RequireCurrent(saved, current);
+                Completion(saved, current, status.Id);
+                Acceptance(saved, current).Step.ReserveKeep(intent);
+                current.Touch();
+            }, ct);
+            // A disconnected client cannot cancel reconciliation after this point.
+            try { await repository.Apply(run, intent, CancellationToken.None); }
+            finally { await Reconcile(run, intent); }
+            return await Summary(runId, ct);
+        }
+        finally { MergeGate.Release(); }
+    }
+
+    private static WorkflowStatus Completion(WorkspaceData data, FactoryRun run, Guid? requested)
+    {
+        var options = data.Statuses.Where(x => x.ProjectId == run.ProjectId && x.IsCompleted).ToList();
+        return (requested is null && options.Count == 1 ? options[0] : options.SingleOrDefault(x => x.Id == requested))
+            ?? throw new RuleException("Choose a completed column before keeping this build.", 409);
+    }
+
+    public async Task RecoverKeeps()
+    {
+        var data = await store.ReadAsync(CancellationToken.None);
+        foreach (var step in data.FactoryStepRuns.Where(x => x.KeepIntent() is not null))
+        {
+            try { await Reconcile(Guided(data, step.RunId), step.KeepIntent()!); }
+            catch (Exception error) { log.LogError(error, "Pending Keep on {RunId} requires reconciliation", step.RunId); }
+        }
+    }
+
+    private async Task Reconcile(FactoryRun run, PendingKeep intent)
+    {
+        var applied = await repository.Contains(run, intent.Commit, CancellationToken.None);
         await store.WriteAsync(saved =>
         {
-            var current = Guided(saved, runId); var (decision, stage) = Acceptance(saved, current);
-            if (decision.DecisionRequestId == input.RequestId) return;
-            if (current.State != "waiting" || decision.State != "waiting") throw new RuleException("This build isn't waiting for you to keep it.", 409);
-            decision.Decide(input.RequestId, true, $"Kept: merged into {branch}.", new { keptInto = branch, commit });
+            var current = Guided(saved, run.Id);
+            var (decision, stage) = Acceptance(saved, current);
+            decision.ReleaseKeep(intent);
+            if (!applied) { current.Touch(); return; }
+            var branch = current.Snapshot.Environment.BaseRef;
+            decision.Decide(intent.RequestId, true, $"Kept: merged into {branch}.",
+                new { keptInto = branch, intent.Commit, intent.Candidate, intent.StatusId });
             stage.Continue(); current.Continue();
-            var item = saved.Items.Single(x => x.Id == current.ItemId); var graph = saved.Graph(item.ProjectId);
-            var done = saved.Statuses.Where(x => x.ProjectId == item.ProjectId && x.IsCompleted).OrderBy(x => x.Position).FirstOrDefault();
-            if (done is not null && item.StatusId != done.Id) { graph.Move(item.Id, item.ParentId, done.Id, null); graph.Project.Touch(); }
-        }, ct);
-        return await Summary(runId, ct);
+            var item = saved.Items.Single(x => x.Id == current.ItemId);
+            var graph = saved.Graph(item.ProjectId);
+            if (item.StatusId != intent.StatusId && graph.Statuses.Any(s => s.Id == intent.StatusId && s.IsCompleted))
+            {
+                graph.Move(item.Id, item.ParentId, intent.StatusId, null);
+                graph.Project.Touch();
+            }
+        }, CancellationToken.None);
     }
 
     public async Task<BuildSummary> RequestChanges(Guid runId, RequestBuildChanges input, CancellationToken ct)
@@ -70,6 +161,8 @@ public sealed class FactoryBuildService(IWorkspaceStore store, FactoryRunService
         if (string.IsNullOrWhiteSpace(note)) throw new RuleException("Say what should change.");
         var data = await store.ReadAsync(ct); var run = Guided(data, runId);
         var (step, _) = Acceptance(data, run);
+        if (step.Decision == true || step.KeepIntent() is not null)
+            throw new RuleException("A Keep decision already owns this build.", 409);
         if (step.DecisionRequestId != input.RequestId)
         {
             Rules.Revision(input.ExpectedRevision, run.Revision);
@@ -100,6 +193,8 @@ public sealed class FactoryBuildService(IWorkspaceStore store, FactoryRunService
     {
         var data = await store.ReadAsync(ct); var run = Guided(data, runId);
         var (step, _) = Acceptance(data, run);
+        if (step.Decision == true || step.KeepIntent() is not null)
+            throw new RuleException("A Keep decision already owns this build.", 409);
         if (step.DecisionRequestId != input.RequestId)
         {
             Rules.Revision(input.ExpectedRevision, run.Revision);
@@ -147,8 +242,9 @@ public sealed class FactoryBuildService(IWorkspaceStore store, FactoryRunService
         var acceptance = steps.FirstOrDefault(x => IsAcceptance(x.Step)).Run;
         var outcome = acceptance is null ? default : Field(acceptance.Evidence, "outcome");
         var item = data.Items.Single(x => x.Id == run.ItemId);
+        var tested = Tested(data, run)?.HeadCommit;
         BuildChanges? changes = null;
-        try { changes = await repository.Changes(run, ct); } catch (RuleException) { }
+        try { changes = await repository.Changes(run, tested, ct); } catch (RuleException) { }
         return new(run.Id, run.ItemId, run.Snapshot.Title, run.Revision, run.State, phase, failedWhile, problem,
             Provider(agent?.Provider ?? writer.Step?.Provider ?? run.Snapshot.Environment.DefaultProvider), agent?.Model ?? writer.Step?.Model,
             changes, Text(writer.Run?.Evidence, "result"), Text(reviewer.Run?.Evidence, "result"),
@@ -156,6 +252,7 @@ public sealed class FactoryBuildService(IWorkspaceStore store, FactoryRunService
                 string.Join(' ', new[] { x.Step.Command!.Executable }.Concat(x.Step.Command.Arguments)), x.Run.State, x.Run.ExitCode, AgentRun.Tail(x.Run.Output, 6000))).ToList(),
             run.Snapshot.Guided!.ChangeRequest, run.Snapshot.Guided.PreviousRunId,
             data.FactoryRuns.FirstOrDefault(x => x.Snapshot.Guided?.PreviousRunId == run.Id)?.Id,
+            tested, run.Snapshot.Environment.BaseRef, run.Snapshot.Environment.RepositoryPath,
             outcome is { ValueKind: JsonValueKind.Object } kept && kept.TryGetProperty("keptInto", out var into) ? into.GetString() : null,
             outcome is { ValueKind: JsonValueKind.Object } merged && merged.TryGetProperty("commit", out var sha) ? sha.GetString() : null,
             data.Statuses.Any(x => x.Id == item.StatusId && x.IsCompleted), run.CreatedAt, run.FinishedAt);

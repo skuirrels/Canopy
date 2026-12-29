@@ -45,12 +45,16 @@ the page reopens on it.
 When it is your turn you see what the agent says it did, the files changed, each
 test with its output, and the notes from the check.
 
-- **Keep the changes** merges the build into the chosen branch with a merge
-  commit and marks the task done (it moves to the project's first completed
-  column). When that branch is checked out, its working copy is fast-forwarded,
-  and Keep refuses if it has uncommitted changes to tracked files. When the
-  branch has moved on and both change the same files, Keep explains which files
-  and offers **Build again from the latest** branch.
+- **Keep the changes** shows the tested commit, captured repository and branch,
+  passed checks and exact completion column. With multiple completed columns,
+  select one. Without a completed column, change the Board settings first.
+  Inspect the committed diff or use the indicated Git command if it exceeds
+  the preview limit. A modified or missing build worktree, a different HEAD,
+  changed task inputs or a moved target requires another build.
+- A merge uses the verified tree and records its planned commit and request
+  ID before Git moves the branch. A checked-out target must have clean tracked
+  files. Restart reconciles the original merge by ancestry, even after further
+  branch commits. Keep never pushes to a remote.
 - **Ask for changes** sends your note back. A new build starts from this
   build's result, and its changes are still measured from where the first build
   started.
@@ -87,7 +91,7 @@ All under `/api/factory`, documented in `postman/specs/planner.openapi.json`:
 | `GET /tasks/{id}/build` | The task's latest build, or 204. |
 | `GET /projects/{id}/builds` | The latest build of each task. |
 | `GET /builds/{id}` | One build: phase, files changed, tests and output, notes. |
-| `POST /builds/{id}/keep` | Merges into the base branch and marks the task done. |
+| `POST /builds/{id}/keep` | Accepts `completedStatusId` and merges into the unchanged base branch. This guided decision grants no formal QA or review approval. |
 | `POST /builds/{id}/changes` | Asks for changes with a `note`; returns the new build. |
 | `POST /builds/{id}/again` | Sets aside a waiting build and builds again from the latest base branch. |
 

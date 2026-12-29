@@ -62,6 +62,12 @@ with tempfile.TemporaryDirectory(prefix='canopy-setup-') as temporary:
   before=call('/api/workspace');call(route,'PUT',body(itemId=str(uuid.uuid4())),404)
   check(not pipelines() and call('/api/workspace')==before,'failed task attachment rolls back the entire workflow publication transaction')
   first=call(route,'PUT',body());version1=first['version'];check(first['available'] and config(tid)['version']['id']==version1['id'] and len(pipelines())==1,'setup publishes and attaches one reusable project workflow atomically')
+  if '--browser-tasks' in sys.argv:
+   for index in range(8):
+    call(f'/api/projects/{pid}/items','POST',{'expectedRevision':revision(),'title':f'Empty specification {index}'})
+   subprocess.run(['node',str(ROOT/'client/browser/factory.mjs')],check=True,env=env|{'PLANNER_TEST_URL':base})
+   call(f'/api/projects/{pid}?expectedRevision={revision()}','DELETE')
+   sys.exit(0)
   check(first['version']['source']==template['source'],'generated workflow retains actual configured template provenance')
   check(not call(f'/api/factory/tasks/{tid}/runs') and not call(f'/api/agents/tasks/{tid}/runs'),'setup dispatches no command or model work')
   check(call('/api/workspace')['items']==before['items'],'setup preserves task specifications, status, hierarchy, estimates and layout')

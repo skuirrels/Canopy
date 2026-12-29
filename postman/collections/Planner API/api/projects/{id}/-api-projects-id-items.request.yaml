@@ -18,7 +18,8 @@ body:
       "expectedRevision": 0,
       "title": "string",
       "parentId": null,
-      "statusId": null
+      "statusId": null,
+      "componentTitle": null
     }
 settings: {}
 examples: ./.resources/-api-projects-id-items.resources/examples

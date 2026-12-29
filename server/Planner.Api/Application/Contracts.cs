@@ -4,7 +4,7 @@ namespace Planner.Api.Application;
 
 public sealed record CreateProject(string Name, string Description, string Color);
 public sealed record EditProject(long ExpectedRevision, string Name, string Description, string Color);
-public sealed record CreateItem(long ExpectedRevision, string Title, Guid? ParentId, Guid? StatusId);
+public sealed record CreateItem(long ExpectedRevision, string Title, Guid? ParentId, Guid? StatusId, string? ComponentTitle = null);
 public sealed record EditItem(long ExpectedRevision, string Title, string SpecJson, Guid StatusId, string Priority, Guid? AssigneeId, DateOnly? StartDate, DateOnly? DueDate, List<Guid> DependencyIds, List<Guid>? AssigneeIds = null)
 {
     private double? estimatedHours;

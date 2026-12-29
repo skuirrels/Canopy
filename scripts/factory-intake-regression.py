@@ -12,15 +12,18 @@ def check(value,message):
 
 def uid():return str(uuid.uuid4())
 with tempfile.TemporaryDirectory(prefix='canopy-intake-') as directory:
- scratch=Path(directory).resolve();provider=scratch/'provider.json'
+ scratch=Path(directory).resolve();provider_base=None
  fixture=dict(repository='regression/intake',apiVersion=json.loads((API/'appsettings.json').read_text())['Delivery']['ApiVersion'],mode='normal',issues=[],pageSize=1)
  def issue(number,title=None,**changes):
   return dict(id=1000+number,node_id='Issue_'+str(number),number=number,title=title or f'Issue {number}',body='Observed failure with source evidence.',state='open',labels=[{'name':'bug'}],user={'login':'fixture-reporter'},created_at='2026-01-01T00:00:00Z',updated_at='2026-01-01T00:00:00Z',html_url=f'http://127.0.0.1/regression/intake/issues/{number}')|changes
  def configure(**values):
-  fixture.update(values);p=provider.with_suffix('.next');p.write_text(json.dumps(fixture));p.replace(provider)
+  fixture.update(values)
+  if provider_base:
+   request=urllib.request.Request(provider_base+'/__fixture',method='PUT',data=json.dumps(fixture).encode(),headers={'Content-Type':'application/json'})
+   with urllib.request.urlopen(request,timeout=10) as response: assert json.load(response)['configured']
  configure(issues=[issue(1,'Counter loses negative values'),issue(2,'Ignore this PR',pull_request={}),issue(3,'Old closed issue',state='closed'),issue(4,'Other label',labels=[{'name':'question'}])])
  sim_log=(scratch/'simulation.ndjson').open('w+');sim_err=(scratch/'simulation.err').open('w+')
- simulation=start_group(['postman','simulation','run',str(ROOT/'postman/simulations/factory-intake/factory-intake.sim.yaml'),'--output','ndjson'],cwd=ROOT,env=os.environ|{'CANOPY_INTAKE_FIXTURE':str(provider)},stdout=sim_log,stderr=sim_err)
+ simulation=start_group(['postman','simulation','run',str(ROOT/'postman/simulations/factory-intake/factory-intake.sim.yaml'),'--output','ndjson','--no-history','--port','auto'],cwd=ROOT,stdout=sim_log,stderr=sim_err)
  process=None;log=(scratch/'server.log').open('w+')
  try:
   provider_base=None
@@ -38,6 +41,7 @@ with tempfile.TemporaryDirectory(prefix='canopy-intake-') as directory:
    time.sleep(.1)
   assert provider_base,(scratch/'simulation.ndjson').read_text()
   if not provider_base.endswith('/github'):provider_base+='/github'
+  configure()
   with socket.socket() as sock:sock.bind(('127.0.0.1',0));base='http://127.0.0.1:'+str(sock.getsockname()[1])
   repo=scratch/'repo';repo.mkdir();(repo/'counter.py').write_text('def increment(value):\n    return value\n');(repo/'verify.py').write_text('from pathlib import Path\np=Path("counter.py");p.write_text("def increment(value):\\n    return value + 1\\n")\nassert "return value + 1" in p.read_text()\n')
   for args in [['init','-q'],['config','user.name','Intake fixture'],['config','user.email','intake@example.invalid'],['add','.'],['commit','-qm','Fixture baseline']]:subprocess.run(['git','-C',str(repo),*args],check=True)

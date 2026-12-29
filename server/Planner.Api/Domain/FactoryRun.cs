@@ -92,6 +92,8 @@ public sealed class FactoryStageRun
     public static FactoryStageRun Prepare(Guid runId, FactoryStage stage) => new() { Id = Guid.NewGuid(), RunId = runId, StageId = stage.Id };
 }
 
+// Stored in the waiting step's evidence until the decision and task change commit together.
+public sealed record PendingKeep(Guid RequestId, string Candidate, string Commit, Guid StatusId);
 public sealed class FactoryStepRun
 {
     private FactoryStepRun() { }
@@ -134,9 +136,22 @@ public sealed class FactoryStepRun
         State = state; Evidence = evidence; Error = error; ExitCode = exitCode; FinishedAt = DateTime.UtcNow;
     }
     public void NotRun(string state) { if (state is not ("blocked" or "cancelled" or "interrupted")) throw new RuleException("Invalid unexecuted step outcome."); if (State == "pending") { State = state; FinishedAt = DateTime.UtcNow; } }
+    public PendingKeep? KeepIntent() => State == "waiting" && Evidence.Length != 0
+        ? JsonSerializer.Deserialize<PendingKeep>(Evidence, FactoryRules.Json) : null;
+    public void ReserveKeep(PendingKeep intent)
+    {
+        if (State != "waiting" || Evidence.Length != 0 || intent.RequestId == Guid.Empty)
+            throw new RuleException("This step cannot reserve a merge.", 409);
+        Evidence = JsonSerializer.Serialize(intent, FactoryRules.Json);
+    }
+    public void ReleaseKeep(PendingKeep intent)
+    {
+        if (KeepIntent() != intent) throw new RuleException("The merge reservation changed.", 409);
+        Evidence = "";
+    }
     public void Decide(Guid requestId, bool approved, string? note, object? outcome = null, string? declined = null)
     {
-        if (State != "waiting" || requestId == Guid.Empty) throw new RuleException("This step is not waiting for a decision.", 409);
+        if (State != "waiting" || requestId == Guid.Empty || KeepIntent() is not null) throw new RuleException("This step is not waiting for a decision.", 409);
         DecisionRequestId = requestId; Decision = approved; DecisionNote = AgentRun.Text(note, "Decision note");
         var evidence = outcome is null ? JsonSerializer.Serialize(new { approved, note = DecisionNote, decidedAt = DateTime.UtcNow }, FactoryRules.Json)
             : JsonSerializer.Serialize(new { approved, note = DecisionNote, decidedAt = DateTime.UtcNow, outcome }, FactoryRules.Json);

@@ -55,7 +55,11 @@ try:
         global state
         state = call(f'/api/projects/{pid}/items', 'POST', {'expectedRevision': revision(), 'title': title, 'parentId': parent, 'statusId': first})
         return next(i for i in state['items'] if i['projectId'] == pid and i['title'] == title)
+    call(f'/api/projects/{pid}/items', 'POST', {'expectedRevision': revision(), 'title':' ', 'statusId': first, 'componentTitle':'Atomic parent'},400)
+    check(call('/api/workspace') == state, 'Invalid first child rolls back component creation and revision')
     parent = add('Parent'); child = add('Child', parent['id']); grandchild = add('Grandchild', child['id']); sibling = add('Sibling')
+    call(f'/api/projects/{pid}/items', 'POST', {'expectedRevision': revision(), 'title':'Child', 'componentTitle':'Duplicate first root'},409)
+    check(call('/api/workspace') == state, 'Existing project rejects the first-component shortcut')
     foreign_name = 'Other project ' + uuid.uuid4().hex[:8]
     state = call('/api/projects', 'POST', {'name': foreign_name, 'description': 'Cross-project invariant check', 'color': '#557788'})
     foreign_project = next(p for p in state['projects'] if p['name'] == foreign_name); created.append(foreign_project['id'])
