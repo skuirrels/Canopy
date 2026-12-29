@@ -85,14 +85,24 @@ function ComponentCard({ group, collapsed, toggle, onNotes, ...actions }: { grou
  const open = !collapsed.has(item.id); const percent = group.taskCount ? Math.round(group.completedCount / group.taskCount * 100) : 0;
  const spec = specificationText(item.specJson);
  const notes = notesFor(data.notes, item.id); const latestNote = notes[0];
+ const excerpt = latestNote && noteExcerpt(latestNote.markdown);
  const projectStatuses = data.statuses.filter(value => value.projectId === item.projectId).sort((a, b) => a.position - b.position);
  const progressColor = projectStatuses.find(value => value.isCompleted === (group.completedCount === group.taskCount))?.color;
  return <article ref={setNodeRef} data-pan-surface className={`epic-component ${isOver ? 'epic-component-over' : ''} ${isDragging ? 'epic-component-dragging' : ''}`} style={{ transform: CSS.Translate.toString(transform), transition }} aria-label={`Component: ${item.title}`}>
-  <header className="epic-component-header" data-pan-surface><div className="epic-component-top"><span className="epic-component-label"><button ref={setActivatorNodeRef} className="epic-component-grip icon-button" {...attributes} {...listeners} aria-label={`Reorder component ${item.title}`} data-tooltip="Drag left or right to reorder · Space, arrow keys, Space to move by keyboard" disabled={pending > 0}><GripVertical size={16}/></button><Boxes size={15}/>Component</span><div className="epic-component-actions"><button className={`icon-button ${notes.length ? 'has-count' : ''}`} aria-label={notes.length ? `Open ${notes.length} ${notes.length === 1 ? 'note' : 'notes'} for component ${item.title}` : `Add notes to component ${item.title}`} data-tooltip={notes.length ? 'Component notes' : 'Add call notes'} onClick={() => onNotes({ itemId: item.id, noteId: latestNote?.id ?? null })}><NotebookPen size={16}/>{notes.length > 0 && <span className="icon-count" aria-hidden="true">{notes.length}</span>}</button><button className="text-button open-component-tasks" aria-label={`Open Tasks for component ${item.title}`} data-tooltip="Open component task list" onClick={() => actions.onFocus(item.id)}>Tasks<ChevronDown size={17}/></button></div></div>
+  <header className="epic-component-header" data-pan-surface><div className="epic-component-top"><span className="epic-component-label"><button ref={setActivatorNodeRef} className="epic-component-grip icon-button" {...attributes} {...listeners} aria-label={`Reorder component ${item.title}`} data-tooltip="Drag left or right to reorder · Space, arrow keys, Space to move by keyboard" disabled={pending > 0}><GripVertical size={16}/></button><Boxes size={15}/>Component</span><div className="epic-component-actions"><button className="text-button open-component-tasks" aria-label={`Open Tasks for component ${item.title}`} data-tooltip="Open component task list" onClick={() => actions.onFocus(item.id)}>Tasks<ChevronDown size={17}/></button></div></div>
    <h2><button onClick={() => actions.onOpen(item.id)}>{item.title}</button></h2>
    {spec && <button className="epic-spec-preview"  onClick={() => actions.onOpen(item.id)} data-tooltip="Open component specification">{spec}</button>}
    <TaskMetadata item={item}/>
-   {latestNote && <button className="epic-notes" onClick={() => onNotes({ itemId: item.id, noteId: latestNote.id })} data-tooltip={`Open latest note for component ${item.title}`}><NotebookPen size={14}/><strong>{noteLabel(latestNote)}</strong>{noteExcerpt(latestNote.markdown) && <span>{noteExcerpt(latestNote.markdown)}</span>}</button>}
+   <button className={latestNote ? 'epic-notes' : 'epic-notes epic-notes-empty'}
+    onClick={() => onNotes({ itemId: item.id, noteId: latestNote?.id ?? null })}>
+    <NotebookPen size={14} aria-hidden="true"/>
+    {latestNote ? <>
+     <strong>{noteLabel(latestNote)}</strong>
+     {excerpt && <span>{excerpt}</span>}
+     <em>{notes.length} {notes.length === 1 ? 'note' : 'notes'}</em>
+    </> : <><strong>Call notes</strong><span>Add notes from a call</span></>}
+    <span className="sr-only">for component {item.title}</span>
+   </button>
    <div className="epic-component-progress"><span>{group.completedCount} / {group.taskCount} tasks complete</span>{group.taskCount > 0 && <strong>{percent}%</strong>}</div>
    {group.taskCount > 0 && <div className="epic-progress-track" role="progressbar" aria-label={`${item.title} task completion`} aria-valuemin={0} aria-valuemax={group.taskCount} aria-valuenow={group.completedCount}><span style={{ width: `${percent}%`, background: progressColor }}/></div>}
    {group.matchingTaskCount !== group.taskCount && <span className="epic-filter-count">{group.matchingTaskCount} matching tasks · progress includes all tasks</span>}
