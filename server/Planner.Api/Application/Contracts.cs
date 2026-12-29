@@ -108,6 +108,7 @@ public sealed class WorkspaceData
 }
 public interface IWorkspaceStore
 {
+    string ChangeTag { get; }
     Task<WorkspaceData> ReadAsync(CancellationToken cancellationToken);
     Task<WorkspaceData> WriteAsync(Action<WorkspaceData> change, CancellationToken cancellationToken);
 }

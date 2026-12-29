@@ -1,3 +1,4 @@
+import { verifyPlanning } from './planning.mjs';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -15,7 +16,7 @@ async function call(name,args={},error=false){const r=await client.callTool({nam
 async function workspace(){return await(await fetch(`${base}/api/workspace`)).json();}
 let rev;
 try{
- const catalog=await client.listTools();check(catalog.tools.length===14&&catalog.tools.find(t=>t.name==='list_projects').annotations.readOnlyHint,'MCP initialization and annotated tool discovery');
+ const catalog=await client.listTools();check(catalog.tools.length===23&&catalog.tools.find(t=>t.name==='list_projects').annotations.readOnlyHint,'MCP initialization and annotated tool discovery');
  const created=await call('create_project',{name:fixtureName,color:'#35649a',description:'Temporary MCP validation, removed by test.'});pid=created.projects[0].id;
  const project=await call('get_project',{projectId:pid});rev=project.project.revision;const status=project.statuses;
  const a=await call('create_task',{projectId:pid,expectedRevision:rev,title:'Component A'});rev=a.revision;
@@ -47,9 +48,10 @@ try{
  check(moved.task.parentId===b.task.id,'MCP structural edits use the backend domain rules');
  const deleted=await call('delete_task',{taskId:b.task.id,expectedRevision:rev});rev=deleted.revision;
  check(deleted.deletedTaskIds.includes(b.task.id)&&deleted.deletedTaskIds.includes(grandchild.task.id),'Explicit MCP subtree deletion removes only the requested branch');
+ rev = await verifyPlanning({ base, call, check, workspace, fixtureName, pid, rev, taskId: a.task.id });
  const readOnlyTransport=new StdioClientTransport({command:process.execPath,args:[`${root}src/index.mjs`],env:{...process.env,PLANNER_URL:base,PLANNER_MCP_READ_ONLY:'true'},stderr:'pipe'});
  const readOnly=new Client({name:'read-only-check',version:'1.0.0'});
- try{await readOnly.connect(readOnlyTransport);check((await readOnly.listTools()).tools.every(t=>t.annotations.readOnlyHint),'Read-only mode exposes no mutation or file-upload tools');}finally{await readOnly.close();}
+ try{await readOnly.connect(readOnlyTransport);check((await readOnly.listTools()).tools.every(t=>t.annotations.readOnlyHint) && (await readOnly.callTool({name:'check_connection',arguments:{}})).structuredContent.readOnly,'Read-only mode exposes no mutation or file-upload tools');}finally{await readOnly.close();}
  const unavailableTransport=new StdioClientTransport({command:process.execPath,args:[`${root}src/index.mjs`],env:{...process.env,PLANNER_URL:'http://127.0.0.1:1',PLANNER_TIMEOUT_MS:'500'},stderr:'pipe'});
  const unavailable=new Client({name:'offline-check',version:'1.0.0'});
  try{await unavailable.connect(unavailableTransport);const failed=await unavailable.callTool({name:'list_projects',arguments:{}});check(failed.isError&&failed.content[0].text.includes('could not be reached'),'Unavailable backend produces an explicit MCP error');}finally{await unavailable.close();}

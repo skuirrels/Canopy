@@ -1,15 +1,17 @@
 using Planner.Api.Domain;
 namespace Planner.Api.Application;
 
-public sealed class PlannerService(IWorkspaceStore store, IReadOnlyList<WorkflowDefault> defaults)
+public sealed partial class PlannerService(IWorkspaceStore store, IReadOnlyList<WorkflowDefault> defaults)
 {
     public Task<WorkspaceData> Read(CancellationToken ct) => store.ReadAsync(ct);
-    public Task<WorkspaceData> AddProject(CreateProject input, CancellationToken ct) => store.WriteAsync(data =>
+    public Task<WorkspaceData> AddProject(CreateProject input, CancellationToken ct) => store.WriteAsync(data => CreateProjectIn(data, input), ct);
+    private Project CreateProjectIn(WorkspaceData data, CreateProject input)
     {
         if (defaults.Count == 0) throw new InvalidOperationException("Configure at least one default workflow status.");
         var project = Project.Create(input.Name, input.Description, input.Color); data.Projects.Add(project);
         data.Statuses.AddRange(defaults.Select((s, i) => WorkflowStatus.Create(project.Id, s.Name, s.Color, i, s.IsCompleted)));
-    }, ct);
+        return project;
+    }
     public Task<WorkspaceData> UpdateProject(Guid id, EditProject input, CancellationToken ct) => store.WriteAsync(data =>
     { var graph = data.Graph(id, input.ExpectedRevision); graph.Project.Edit(input.Name, input.Description, input.Color); graph.Project.Touch(); }, ct);
     public Task<WorkspaceData> DeleteProject(Guid id, long revision, CancellationToken ct) => store.WriteAsync(data =>

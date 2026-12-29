@@ -1,3 +1,4 @@
+import { useDeleteConfirmation } from './useDeleteConfirmation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { useEditor, EditorContent } from '@tiptap/react';
@@ -50,7 +51,7 @@ function NoteDialog({item,selected,notes,setSelectedId,onClose,createdHere,focus
   });
  const [mode, setMode] = useState<Mode>(storedMode);
  const [richBlocked, setRichBlocked] = useState('');
- const [deleting, setDeleting] = useState(false); const [busy, setBusy] = useState(false);
+ const deletion = useDeleteConfirmation(item.projectId); const [busy, setBusy] = useState(false);
 
  const titleInput = useRef<HTMLInputElement>(null); const markdownInput = useRef<HTMLTextAreaElement>(null); const importFile = useRef<HTMLInputElement>(null);
  const editor = useEditor({ shouldRerenderOnTransaction: true, extensions: [...specificationExtensions, Placeholder.configure({ placeholder: 'Who was on the call, what was agreed, and what happens next…' })], editorProps: { attributes: { class: 'spec-editor note-editor', 'aria-label': 'Note text', role: 'textbox' } }, onUpdate: ({ editor: current }) => { if (selectedId) setDraft(value => value && ({ ...value, markdown: serialize(current.getJSON()) })); } });
@@ -93,7 +94,7 @@ function NoteDialog({item,selected,notes,setSelectedId,onClose,createdHere,focus
   const id = selected.id;
   // Stop autosave from writing to a note that is being deleted.
   blocked.current=true; setBusy(true);
-  try { await inFlight.current; await mutate(`/api/notes/${id}`, 'DELETE', undefined, item.projectId); remember(draftKey(id), null); setDeleting(false); setSelectedId(notes.find(note => note.id !== id)?.id ?? null); toast.success('Note deleted'); }
+  try { await inFlight.current; await mutate(`/api/notes/${id}`, 'DELETE', undefined, item.projectId, deletion.matches); remember(draftKey(id), null); deletion.setOpen(false); setSelectedId(notes.find(note => note.id !== id)?.id ?? null); toast.success('Note deleted'); }
   catch { blocked.current=conflict; setDraft(value => value && { ...value }); } finally { setBusy(false); }
  }
  async function close() {
@@ -101,7 +102,10 @@ function NoteDialog({item,selected,notes,setSelectedId,onClose,createdHere,focus
   try { await save(); } catch { toast.error('This note could not be saved. Your draft is kept in this browser; retry before closing.'); return; }
   // A note opened and left blank was never written, so it should not stay behind as clutter.
   const blank = notes.filter(note => createdHere.current.has(note.id) && blankNote(note.id === selectedId && latest.current ? latest.current : noteFields(note)));
-  for (const note of blank) { try { await mutate(`/api/notes/${note.id}`, 'DELETE', undefined, item.projectId); remember(draftKey(note.id), null); } catch { /* reported */ } }
+  for (const note of blank) { try { await mutate(`/api/notes/${note.id}`, 'DELETE', undefined, item.projectId, state => {
+    const current = state.notes?.find(n => n.id === note.id);
+    return !!current && blankNote(current) && current.heldOn === note.heldOn;
+  }); remember(draftKey(note.id), null); } catch { /* reported */ } }
   onClose();
  }
  const today = taskDateShortcut(0);
@@ -116,7 +120,7 @@ function NoteDialog({item,selected,notes,setSelectedId,onClose,createdHere,focus
   { label: 'Undo typing', icon: Undo2, active: false, action: () => editor.chain().focus().undo().run() },
  ] : [];
  return <DialogPrimitive.Root open onOpenChange={open => { if (!open) void close(); }}><DialogPrimitive.Portal><DialogPrimitive.Overlay className="dialog-overlay"/>
-  <DialogPrimitive.Content className="notes-dialog" onOpenAutoFocus={event => { event.preventDefault(); requestAnimationFrame(() => { if (!latest.current) return; if (mode === 'markdown') markdownInput.current?.focus(); else editor?.commands.focus('end'); }); }} onEscapeKeyDown={event => { if (deleting) event.preventDefault(); }}>
+  <DialogPrimitive.Content className="notes-dialog" onOpenAutoFocus={event => { event.preventDefault(); requestAnimationFrame(() => { if (!latest.current) return; if (mode === 'markdown') markdownInput.current?.focus(); else editor?.commands.focus('end'); }); }} onEscapeKeyDown={event => { if (deletion.open) event.preventDefault(); }}>
    <header className="notes-header">
     <div><span className="eyebrow"><NotebookPen size={12}/>{item.parentId ? 'Task notes' : 'Component notes'}</span><DialogPrimitive.Title>{item.title}</DialogPrimitive.Title><DialogPrimitive.Description className="sr-only">Write and edit Markdown notes for this component, such as notes from a call. Notes autosave and never change the specification.</DialogPrimitive.Description></div>
     <div className="notes-header-actions">{selected && <span className={`save-indicator ${saveState}`} aria-live="polite">{saveState === 'saving' ? <Loader2 size={11} className="spin"/> : saveState === 'saved' ? <Check size={11}/> : <CircleAlert size={11}/>}{{ saved: 'All changes saved', saving: 'Saving…', unsaved: 'Unsaved changes', error: 'Save failed' }[saveState]}</span>}{!conflict && saveState === 'error' && <Button size="sm" variant="secondary" onClick={() => { void save().catch(() => {}); }}>Retry save</Button>}<button className="icon-button" aria-label="Close notes" onClick={() => { void close(); }}><X size={18}/></button></div>
@@ -135,7 +139,7 @@ function NoteDialog({item,selected,notes,setSelectedId,onClose,createdHere,focus
       <div className="notes-toolbar">
        <div className="notes-mode" role="group" aria-label="Editing mode"><button aria-pressed={mode === 'rich'} disabled={!!richBlocked} data-tooltip={richBlocked || 'Format as you type'} onClick={() => changeMode('rich')}>Rich text</button><button aria-pressed={mode === 'markdown'} data-tooltip="Edit the Markdown source" onClick={() => changeMode('markdown')}>Markdown</button></div>
        {mode === 'rich' && <div className="notes-format">{tools.map(tool => <button key={tool.label} className={`icon-button ${tool.active ? 'active' : ''}`} data-tooltip={tool.label} aria-label={tool.label} aria-pressed={tool.active} onClick={tool.action}><tool.icon size={15}/></button>)}</div>}
-       <div className="notes-file-actions"><button className="icon-button" aria-label="Copy note as Markdown" data-tooltip="Copy Markdown" onClick={() => { void navigator.clipboard.writeText(draft.markdown).then(() => toast.success('Markdown copied')).catch(() => toast.error('Could not copy. Switch to Markdown and copy the text.')); }}><Copy size={15}/></button><button className="icon-button" aria-label="Download note as Markdown" data-tooltip="Download .md" onClick={() => { const url = URL.createObjectURL(new Blob([draft.markdown], { type: 'text/markdown;charset=utf-8' })); const link = document.createElement('a'); link.href = url; link.download = noteFileName(draft); link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }}><Download size={15}/></button><button className="icon-button" aria-label="Delete note" data-tooltip="Delete note" onClick={() => setDeleting(true)}><Trash2 size={15}/></button></div>
+       <div className="notes-file-actions"><button className="icon-button" aria-label="Copy note as Markdown" data-tooltip="Copy Markdown" onClick={() => { void navigator.clipboard.writeText(draft.markdown).then(() => toast.success('Markdown copied')).catch(() => toast.error('Could not copy. Switch to Markdown and copy the text.')); }}><Copy size={15}/></button><button className="icon-button" aria-label="Download note as Markdown" data-tooltip="Download .md" onClick={() => { const url = URL.createObjectURL(new Blob([draft.markdown], { type: 'text/markdown;charset=utf-8' })); const link = document.createElement('a'); link.href = url; link.download = noteFileName(draft); link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }}><Download size={15}/></button><button className="icon-button" aria-label="Delete note" data-tooltip="Delete note" onClick={() => deletion.setOpen(true)}><Trash2 size={15}/></button></div>
       </div>
       {richBlocked && mode === 'markdown' && <p className="notes-mode-note">Rich text is unavailable for this note: {richBlocked}</p>}
       <div className="notes-content" hidden={mode !== 'rich'} onMouseDown={event => { if (event.target === event.currentTarget) { event.preventDefault(); editor?.commands.focus('end'); } }}><EditorContent editor={editor}/></div>
@@ -143,7 +147,7 @@ function NoteDialog({item,selected,notes,setSelectedId,onClose,createdHere,focus
      </> : <div className="notes-empty"><NotebookPen size={30}/><h3>No notes yet</h3><p>Keep what was said on a call about this item, including who attended, what was agreed and what happens next. Write in rich text or Markdown, or import a .md file.</p><Button disabled={busy} onClick={() => { void create({ title: '', heldOn: today, markdown: '' }); }}><Plus size={15}/>New note</Button></div>}
     </section>
    </div>
-   <Dialog open={deleting} onOpenChange={value => { if (!busy) setDeleting(value); }} title="Delete this note?" description={`“${draft ? noteLabel(draft) : ''}” will be permanently removed. This cannot be undone.`}><div className="dialog-footer"><Button variant="ghost" disabled={busy} onClick={() => setDeleting(false)}>Keep note</Button><Button variant="danger" disabled={busy} onClick={() => { void remove(); }}>Delete note</Button></div></Dialog>
+   <Dialog open={deletion.open} onOpenChange={value => { if (!busy) deletion.setOpen(value); }} title="Delete this note?" description={`“${draft ? noteLabel(draft) : ''}” will be permanently removed. This cannot be undone.`}><div className="dialog-footer"><Button variant="ghost" disabled={busy} onClick={() => deletion.setOpen(false)}>Keep note</Button><Button variant="danger" disabled={busy} blockedReason={deletion.blockedReason} onClick={() => { void remove(); }}>Delete note</Button></div></Dialog>
   </DialogPrimitive.Content>
  </DialogPrimitive.Portal></DialogPrimitive.Root>;
 }

@@ -36,7 +36,7 @@ export function useDraft<T extends object>(
   select: (state: Workspace) => T | undefined,
   restore?: (initial: T, stored: T) => T,
 ) {
-  const { mutate, data } = useWorkspace();
+  const { mutate, data, watchSnapshot } = useWorkspace();
   const [initial] = useState(() => read(key, remote, restore));
   const [draft, setDraft] = useState(initial.value);
   const [saveState, setSaveState] = useState<Status>('saved');
@@ -71,6 +71,27 @@ export function useDraft<T extends object>(
     setSaveState('error');
     remember(false);
   }, [remember]);
+  // A removed task or note will unmount the editor. Keep a usable copy even
+  // when the original ID can no longer be opened to resolve a conflict.
+  useEffect(() => watchSnapshot((next) => {
+    if (serial(latest.current) === serial(baseline.current) || selector.current(next)) return;
+    blocked.current = true;
+    remember(false);
+    const copy = JSON.stringify(latest.current, null, 2);
+    toast.error('This item was removed. Recover your unsaved edits.', {
+      duration: Infinity,
+      action: {
+        label: 'Download draft',
+        onClick: () => {
+          const link = document.createElement('a');
+          link.href = URL.createObjectURL(new Blob([copy], { type: 'application/json' }));
+          link.download = 'canopy-draft.json';
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        },
+      },
+    });
+  }), [watchSnapshot, remember]);
   const save = useCallback(
     async function flush(): Promise<void> {
       if (blocked.current) throw new Error('Resolve conflicting edits first.');

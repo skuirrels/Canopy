@@ -113,7 +113,24 @@ var informationalVersion = System.Reflection.CustomAttributeExtensions.GetCustom
 var revision = informationalVersion?.Split('+').LastOrDefault();
 if (revision is null || !System.Text.RegularExpressions.Regex.IsMatch(revision, "^[a-f0-9]{40}$")) revision = null;
 app.MapGet("/api/health", () => Results.Ok(new { status = "ready", database = "DuckDB", authentication = "phase-2", instanceId, revision }));
-app.MapGet("/api/workspace", (PlannerService service, CancellationToken ct) => service.Read(ct));
+app.MapGet("/api/workspace", async (HttpContext http, IWorkspaceStore store, CancellationToken ct) =>
+{
+    var tag = store.ChangeTag;
+    http.Response.Headers.CacheControl = "no-store";
+    if (http.Request.Headers.IfNoneMatch == tag)
+    {
+        http.Response.Headers.ETag = tag;
+        return Results.StatusCode(StatusCodes.Status304NotModified);
+    }
+    var workspace = await store.ReadAsync(ct);
+    // A concurrent commit may have overtaken our snapshot. Never mark it current.
+    if (store.ChangeTag == tag) http.Response.Headers.ETag = tag;
+    return Results.Ok(workspace);
+}).Produces<WorkspaceData>().Produces(304)
+  .WithDescription("Returns the workspace or 304 when If-None-Match matches the last observed weak ETag. Use project revisions for writes.");
+app.MapPost("/api/projects/batch", (ProjectBatch input, PlannerService service, CancellationToken ct) => service.CreateBatch(input, ct))
+    .WithSummary("Create projects and nested tasks atomically")
+    .WithDescription("Each group supplies either a new project or an existing project ID and revision. Task keys are unique per group. Parent keys must precede their children. Any error cancels every group.");
 app.MapGet("/api/workflow-defaults", ([Microsoft.AspNetCore.Mvc.FromServices] IReadOnlyList<WorkflowDefault> defaults) => defaults)
     .WithSummary("Read the configured workflow for new projects");
 app.MapPost("/api/projects", (CreateProject input, PlannerService service, CancellationToken ct) => service.AddProject(input, ct));

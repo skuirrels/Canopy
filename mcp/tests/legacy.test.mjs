@@ -13,6 +13,6 @@ test('Claude/Codex 2025 protocol clients can initialize and discover tools witho
   const initialized=await request('initialize',{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'legacy-regression',version:'1.0'}});
   assert.equal(initialized.result.protocolVersion,'2025-11-25');assert.match(initialized.result.instructions,/revision/);
   child.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n');
-  const tools=await request('tools/list',{});assert.equal(tools.result.tools.length,14);assert.ok(tools.result.tools.some(t=>t.name==='upload_task_spec'));
+  const tools=await request('tools/list',{});assert.equal(tools.result.tools.length,23);assert.ok(tools.result.tools.some(t=>t.name==='upload_task_spec'));
  }finally{lines.close();child.kill();}
 });

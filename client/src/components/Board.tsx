@@ -35,7 +35,7 @@ export function Board({ project, items, onOpen, onFocus, onAdd }: { project: Pro
    const from = statuses.findIndex(s => s.id === drag.id), to = statuses.findIndex(s => s.id === targetColumnId);
    if (from < 0 || to < 0 || from === to) return;
    const previous = statuses.map(s => s.id);
-   try { await mutate(`/api/projects/${project.id}/status-order`, 'POST', { statusIds: arrayMove(previous, from, to) }, project.id); toast.success('Workflow reordered', { action: { label: 'Undo', onClick: () => { void mutate(`/api/projects/${project.id}/status-order`, 'POST', { statusIds: previous }, project.id).catch(() => {}); } } }); } catch { /* reported */ }
+   try { const saved = await mutate(`/api/projects/${project.id}/status-order`, 'POST', { statusIds: arrayMove(previous, from, to) }, project.id); toast.success('Workflow reordered', { action: { label: 'Undo', onClick: () => { void mutate(`/api/projects/${project.id}/status-order`, 'POST', { statusIds: previous }, project.id, state => state.projects.find(p => p.id === project.id)?.revision === saved.projects.find(p => p.id === project.id)?.revision).catch(() => {}); } } }); } catch { /* reported */ }
    return;
   }
   const item = data.items.find(i => i.id === drag.id); if (!item) return;
@@ -46,13 +46,17 @@ export function Board({ project, items, onOpen, onFocus, onAdd }: { project: Pro
   const droppingDown = targetItem && item.parentId === targetItem.parentId && item.statusId === targetItem.statusId && item.position < targetItem.position;
   const beforeId = droppingDown ? destination[destination.findIndex(i => i.id === targetItem.id) + 1]?.id ?? null : targetItem?.parentId === item.parentId ? targetItem?.id ?? null : null;
   try {
-   await mutate(`/api/items/${item.id}/move`, 'POST', { parentId: item.parentId, statusId, beforeId }, project.id);
-   toast.success('Task moved', { action: { label: 'Undo', onClick: () => { void mutate(`/api/items/${item.id}/move`, 'POST', { parentId: item.parentId, statusId: item.statusId, beforeId: beforeOld }, project.id).catch(() => {}); } } });
+   const saved = await mutate(`/api/items/${item.id}/move`, 'POST', { parentId: item.parentId, statusId, beforeId }, project.id);
+   toast.success('Task moved', { action: { label: 'Undo', onClick: () => { void mutate(`/api/items/${item.id}/move`, 'POST', { parentId: item.parentId, statusId: item.statusId, beforeId: beforeOld }, project.id, state => state.projects.find(p => p.id === project.id)?.revision === saved.projects.find(p => p.id === project.id)?.revision).catch(() => {}); } } });
   } catch { /* mutation reports error */ }
  }
  async function saveColumn(e: React.FormEvent) {
   e.preventDefault(); if (!column) return; setSaving(true);
-  try { await mutate(column === 'new' ? `/api/projects/${project.id}/statuses` : `/api/statuses/${column.id}`, column === 'new' ? 'POST' : 'PATCH', { name, color, isCompleted: completed }, project.id); setColumn(null); } catch { /* reported */ } finally { setSaving(false); }
+  try { await mutate(column === 'new' ? `/api/projects/${project.id}/statuses` : `/api/statuses/${column.id}`, column === 'new' ? 'POST' : 'PATCH', { name, color, isCompleted: completed }, project.id,
+    column === 'new' ? undefined : state => {
+      const current = state.statuses.find(status => status.id === column.id);
+      return current?.name === column.name && current.color === column.color && current.isCompleted === column.isCompleted;
+    }); setColumn(null); } catch { /* reported */ } finally { setSaving(false); }
  }
  const collisions: CollisionDetection = args => {
   if (args.active.data.current?.type === 'column') return closestCorners({ ...args, droppableContainers: args.droppableContainers.filter(c => c.data.current?.type === 'column') });

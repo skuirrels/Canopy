@@ -1,3 +1,4 @@
+import { verifyWorkspaceSync } from './workspace-sync.mjs';
 import { withWorkspaceClient } from '../../mcp/tests/browser-client.mjs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +25,19 @@ page.on('pageerror', (e) => errors.push(e.message));
 const button = (p, name) => p.getByRole('button', { name, exact: true });
 const tab = async (p, name) => p.getByRole('tab', { name, exact: true }).click();
 const title = (p) => p.getByRole('textbox', { name: 'Task title' });
+// Hold a real local write until another client commits. This tests an actual
+// overlap even when a fast background refresh would otherwise win the race.
+async function holdSave(p, id, text) {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const path = '**/api/items/' + id;
+  await p.route(path, async route => { await gate; await route.continue(); }, { times: 1 });
+  const sent = p.waitForRequest(path);
+  await title(p).fill(text);
+  await sent;
+  return release;
+}
+
 async function open(p) {
   await p.goto(url);
   await p
@@ -113,9 +127,10 @@ try {
     await button(p, 'Review task').click();
     await title(p).waitFor();
   }
+  const releaseOther = await holdSave(other, child, 'Second tab');
   await title(page).fill('First tab');
   await page.getByText('All changes saved').waitFor();
-  await title(other).fill('Second tab');
+  releaseOther();
   await other.getByText('Review conflicting edits').waitFor();
   await button(other, 'Close task details').click();
   const persisted = async () => (await api()).items.find((i) => i.id === child);
@@ -389,13 +404,14 @@ try {
     await button(page, 'Open Keep my title').click();
     await title(page).waitFor();
     const expectedRevision = (await api()).projects.find((x) => x.id === first.projectId).revision;
+    const releaseTitle = await holdSave(page, first.id, 'Local title');
     await call('set_task_spec', {
       taskId: first.id,
       expectedRevision,
       mode: 'replace',
       markdown: '- [x] Parent\n  - [ ] Nested task\n\n| Name | Result |\n|---|---|\n| Example | Verified |',
     });
-    await title(page).fill('Local title');
+    releaseTitle();
     await page.getByText('Review conflicting edits').waitFor();
     await button(page, 'Use my edits').click();
     await page.getByText('All changes saved').waitFor();
@@ -423,6 +439,7 @@ try {
   await page.mouse.move(0, 0);
   await scan('completed task');
   console.log('PASS keyboard focus after completion');
+  await verifyWorkspaceSync(page, url);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

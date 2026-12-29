@@ -45,6 +45,12 @@ Task effort is optional and independent of calendar dates. Use `update_task` wit
 
 | Tool | Purpose |
 | --- | --- |
+| `check_connection` | Confirm this MCP process can read Canopy and whether it allows writes |
+| `resolve_name` | Resolve project, assignee or project-scoped task names, including parent context for duplicate task titles |
+| `update_project` | Rename a project or change its description or colour without changing omitted fields |
+| `create_batch` | Create projects and nested tasks together in one transaction |
+| `list_notes`, `get_note` | Discover component and task calls by date and read the selected Markdown |
+| `create_note`, `update_note`, `delete_note` | Add or change call notes separately from specifications. Deletion is permanent |
 | `list_projects`, `get_project` | Find projects, revisions, configured workflow statuses and assignees |
 | `list_tasks`, `get_task` | Explore components and nested tasks; search titles; read Markdown specs, dates, assignments and dependencies |
 | `create_project`, `create_task` | Build projects, components and nested tasks using configured workflow defaults |
@@ -54,11 +60,39 @@ Task effort is optional and independent of calendar dates. Use `update_task` wit
 | `move_task` | Reparent a branch or move its workflow status, retaining descendants |
 | `reorder_components` | Change the full sibling component sequence independently of Kanban order |
 | `list_assignees`, `create_assignee` | Read/create planning assignee records |
+| `delete_task` | Explicitly delete a task and its subtree. Annotated as destructive |
 
 Use `update_task` with `assigneeIds: [firstPersonId, secondPersonId]` to assign a task to two people. The list replaces all assignments; `[]` clears them. `list_tasks` filters by any assigned person using `assigneeId`. `get_task` returns all `assignees`, and Markdown spec uploads preserve the complete list. Legacy `assigneeId` updates remain supported as a single-person replacement (`null` clears the list); prefer `assigneeIds` for new clients.
-| `delete_task` | Explicitly delete a task and its subtree; annotated as destructive |
 
-Read tools paginate where appropriate (`offset`, `limit`, `nextOffset`); follow `nextOffset` to see all results. Every project mutation requires `expectedRevision`, obtained from a current read or the previous mutation result. Conflicts return `revision_conflict`; reread and reapply only the intended edit. No automatic write retries occur. Read the project after an interrupted write before deciding whether to retry.
+Read tools paginate where appropriate (`offset`, `limit`, `nextOffset`); follow `nextOffset` to see all results. Each edit to an existing project requires `expectedRevision`, obtained from a current read or the previous mutation result. Conflicts return `revision_conflict`; reread and reapply only the intended edit. No automatic write retries occur. Read the project after an interrupted write before deciding whether to retry.
+
+## Conversational changes
+
+Use the desktop or CLI client's dictation feature to enter a prompt. Ask it to run `check_connection` first. The browser sidebar reports the API connection only. It cannot tell which assistants you have configured. Canopy checks for workspace changes every three seconds while visible and on focus or reconnect. If an edit conflicts, review the current and local values before saving. When a task or note is removed while its editor has unsaved changes, use **Download draft** to keep the local content.
+
+- “Find the project named Website launch and rename it to Website rollout. Ask me if there is more than one match.”
+- “Record today's call on the Design component. We agreed to test the new layout on mobile.”
+- “Create a project and two components together. Show me the proposed hierarchy before saving.”
+
+For names, call `resolve_name` with `kind` and `name`. Include `projectId` for a task. The lookup ignores case and extra spaces. Ask for clarification on ambiguous or missing results, including when filtering or pagination shows a single candidate. Mutations of existing records use IDs. The assistant is responsible for confirming the user's intent.
+
+For bulk creation, pass `create_batch` an ordered list of up to 50 groups and 500 total tasks. This illustrative input creates a new project using its configured workflow.
+
+```json
+{
+  "groups": [{
+    "newProject": { "name": "Website rollout", "color": "#35649a" },
+    "tasks": [
+      { "key": "design", "title": "Design" },
+      { "key": "mobile", "title": "Review mobile layout", "parentKey": "design" }
+    ]
+  }]
+}
+```
+
+For an existing project replace `newProject` with `projectId` and `expectedRevision`. Use `parentId` for an existing parent or `parentKey` for an earlier task in the same group. Use one group per project. The response returns each project ID, revision and key-to-task-ID mapping. A duplicate new project name, invalid task or stale revision rejects the whole request. After a timeout inspect the workspace before retrying.
+
+For call notes use `taskId` for the component or task and `noteId` for a saved note. Omitted fields retain their values. `heldOn` accepts a calendar date or null. Read the note before replacing the Markdown body.
 
 ## Markdown specifications
 
@@ -82,7 +116,7 @@ For uploads, paths may be absolute or relative to `PLANNER_SPEC_ROOT`. The root 
 | --- | --- |
 | `PLANNER_URL` | Loopback HTTP(S) base URL; defaults to `Urls` in Canopy's `appsettings.json` |
 | `PLANNER_SPEC_ROOT` | Folder the file-upload tool may read; defaults to this checkout |
-| `PLANNER_MCP_READ_ONLY` | Set `true` to expose only the five read tools, with no uploads or mutations |
+| `PLANNER_MCP_READ_ONLY` | Set `true` to expose only the read tools, with no uploads or mutations |
 | `PLANNER_TIMEOUT_MS` | HTTP timeout, default 10000 ms; range 100–120000 |
 
 The server listens on stdio and opens no network listener. Backend addresses are restricted to loopback; redirects are rejected. Existing phase-1 single-user/no-authentication limits still apply. Client approvals control tool execution; the server does not grant team access.
