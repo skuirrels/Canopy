@@ -1,0 +1,30 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/workflow-defaults"
+  method: GET
+  headers:
+    Accept: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "name": "string",
+          "color": "string",
+          "isCompleted": true
+        },
+        {
+          "name": "string",
+          "color": "string",
+          "isCompleted": true
+        }
+      ]
+order: 1000

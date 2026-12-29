@@ -25,7 +25,7 @@ those same groups locally; omitting the option runs both.
 
 `python3 scripts/ci-native.py` runs the same native gate after a Debug backend
 build. Each regression owns temporary databases and worktrees. The gate needs
-Postman CLI 1.75.0, Git, Python and the .NET 10 runtime; it needs no provider
+Postman CLI 1.104.0, Git, Python and the .NET 10 runtime; it needs no provider
 credentials, paid model access or shared Postman workspace publication.
 
 Simulation launchers run in explicitly owned process groups. Teardown sends

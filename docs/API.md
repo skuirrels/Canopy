@@ -10,10 +10,11 @@ GET /api/workspace returns all projects, work items, workflow statuses and assig
 
 Mutation responses return the authoritative workspace snapshot. Project changes require expectedRevision; stale requests return 409 without changing data. Validation returns 400 Problem Details, missing resources 404. All mutations are serialized by the sole backend process, run in a database transaction, and only return success after commit. Client cancellation never implies a successful save.
 
+GET /api/workflow-defaults returns the configured names, colours and completion flags for future projects.
 POST /api/projects: name, description, color. Creates workflow columns from the configured WorkflowDefaults.
 PATCH /api/projects/{id}: expectedRevision, name, description, color.
 DELETE /api/projects/{id}?expectedRevision=: deletes project and its tasks, dependencies, statuses.
-POST /api/projects/{id}/items: expectedRevision, title, parentId?, statusId?.
+POST /api/projects/{id}/items: expectedRevision, title, parentId?, statusId?, componentTitle?. Supply componentTitle only for an empty project without parentId. The parent starts in the first column. Parent and child commit together or both roll back.
 PATCH /api/items/{id}: expectedRevision, title, specJson, statusId, priority (none/low/medium/high/urgent), assigneeIds[] (legacy assigneeId?), estimatedHours?, startDate?, dueDate?, dependencyIds[]. estimatedHours is an optional finite non-negative number of hours, including fractions: null clears the estimate, omission preserves it. It is independent of dates, workflow status and assignee count; editing one never calculates or changes the other. Dates are ISO dates; start must not exceed due date. Dependencies must be in the same project and cannot form a cycle. Specs are Tiptap JSON documents.
 POST /api/items/{id}/move: expectedRevision, parentId?, statusId, beforeId?. Reparents and reorders an item atomically; moving a parent preserves descendants. beforeId must be a sibling in the destination status. Hierarchy cycles are rejected.
 DELETE /api/items/{id}?expectedRevision=: deletes the entire subtree, removing incoming dependency links.

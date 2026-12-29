@@ -548,6 +548,7 @@ to{opacity:1;transform:translate(-50%,-50%)}
 .column-grip{display:grid;place-items:center;width:12px;color:var(--secondary-text);cursor:grab;touch-action:none;margin-left:-7px;opacity:0}
 .column-heading:hover .column-grip,.column-grip:focus-visible{opacity:1}
 .column-drag-preview{background:var(--surface);border:1px solid var(--border-hover);box-shadow:0 8px 24px #00000020;border-radius:7px;padding:15px;display:flex;align-items:center;gap:9px;font-size:16px;color:var(--body-text)}
+.sprout-toast[data-type="success"]{--success-text:#166534!important}
 .sprout-toast[data-type="error"] [data-title]{color:#ac302b!important}
 .sprout-toast[data-type="error"]{--error-text:#ac302b!important}
 
@@ -733,3 +734,9 @@ to{opacity:1;transform:translate(-50%,-50%)}
 @media(max-width:550px){.task-date-property{grid-template-columns:92px minmax(0,1fr);gap:6px;min-height:48px}.task-date-property>label{min-height:48px}.task-date-shortcuts>button{min-height:44px;font-size:13px;padding:5px 9px}}
 
 .task-card h3.task-title-complete,.map-card .map-title.task-title-complete{color:var(--secondary-text)}
+
+.draft-conflict{padding:12px;border:1px solid var(--accent);border-radius:10px;max-height:35vh;overflow:auto;flex-shrink:0}
+.draft-conflict pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0}
+.draft-conflict button{margin-right:16px}
+
+.workspace-symbol::before{content:attr(data-initial)}

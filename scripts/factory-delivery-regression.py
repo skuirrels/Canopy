@@ -117,7 +117,7 @@ print(json.dumps({'type':'item.completed','item':{'type':'agent_message','text':
     def configure(**values):
         fixture.update(values);temporary=fixture_path.with_suffix('.next');temporary.write_text(json.dumps(fixture));temporary.replace(fixture_path)
     configure()
-    sim_log=(scratch/'simulation.ndjson').open('w+');sim_err=(scratch/'simulation.err').open('w+');simulation=start_group(['postman','simulation','run',str(ROOT/'postman/simulations/factory-delivery/factory-delivery.sim.yaml'),'--output','ndjson'],cwd=ROOT,env=os.environ|{'CANOPY_DELIVERY_FIXTURE':str(fixture_path)},stdout=sim_log,stderr=sim_err)
+    sim_log=(scratch/'simulation.ndjson').open('w+');sim_err=(scratch/'simulation.err').open('w+');simulation=start_group(['postman','simulation','run',str(ROOT/'postman/simulations/factory-delivery/factory-delivery.sim.yaml'),'--output','ndjson','--no-history','--port','auto'],cwd=ROOT,stdout=sim_log,stderr=sim_err)
     provider_base=None
     for _ in range(150):
         sim_log.flush();lines=(scratch/'simulation.ndjson').read_text().splitlines()
@@ -135,6 +135,10 @@ print(json.dumps({'type':'item.completed','item':{'type':'agent_message','text':
         time.sleep(.1)
     assert provider_base,(scratch/'simulation.ndjson').read_text()
     if not provider_base.endswith('/github'):provider_base+='/github'
+    # Keep actual Git operations outside Postman's stateless mock sandbox.
+    git_fixture=start_group(['node',str(ROOT/'scripts/github-delivery-fixture.cjs'),provider_base],
+        env=os.environ|{'CANOPY_DELIVERY_FIXTURE':str(fixture_path)},stdout=subprocess.PIPE,text=True)
+    provider_base='http://127.0.0.1:'+str(int(git_fixture.stdout.readline()))+'/github'
     env['Delivery__ApiBaseUrl']=provider_base
     app_script=scratch/'application.py';app_config=scratch/'application.json';app_db=scratch/'application.sqlite'
     with sqlite3.connect(app_db) as db:db.execute('create table records(id text primary key, value text)');db.execute('insert into records values (?,?)',('fixture-record','persisted input'))
@@ -434,7 +438,7 @@ if mode=='badExit':sys.exit(7)
         call(f'/api/projects/{pid}?expectedRevision={revision()}','DELETE');check(not call('/api/workspace')['projects'],'test-only tasks and native delivery journals clean up transactionally');print(f'{checks} controlled delivery checks passed')
     finally:
         if process and process.poll() is None:process.terminate();process.wait(timeout=25)
-        stop_group(simulation);git_server.shutdown()
+        stop_group(git_fixture);stop_group(simulation);git_server.shutdown()
         try:os.kill(json.loads(app_config.read_text())['pid'],signal.SIGTERM)
         except ProcessLookupError:pass
         if application.poll() is None:application.terminate()

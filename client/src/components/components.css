@@ -118,3 +118,28 @@ button.task-completion:focus-visible{outline:2px solid var(--accent);outline-off
 .icon-button.has-count{position:relative}
 .icon-button .icon-count{position:absolute;top:1px;right:0;min-width:15px;height:15px;padding:0 3px;border-radius:8px;background:var(--accent-fill);color:var(--on-accent-muted);font-size:10px;font-weight:650;line-height:15px;text-align:center}
 .button-count{min-width:18px;padding:0 5px;border-radius:9px;background:var(--surface-hover);color:var(--heading);font-size:11px;font-weight:650;line-height:18px;text-align:center}
+
+.epics-explanation,.epics-help.component-help{display:block;margin:0;font-size:13px;line-height:1.45}
+.epics-explanation summary,.component-help summary{cursor:pointer;width:fit-content;padding:4px 0}
+.epics-explanation{margin-bottom:6px}
+.component-help .view-item-count{float:right}
+.component-task-list{min-height:36px;display:inline-flex;align-items:center;gap:2px}
+.epics-view:not(.component-detail-view) .epics-scroll{padding-top:6px}
+.epic-component-header{padding:8px 14px 10px}
+.epic-component-header>.epic-task-metadata,.epic-component-progress,.epic-spec-preview{margin-top:6px}
+.epic-component-top{margin-bottom:2px}
+@media(max-width:600px){
+ .project-workspace .view-tabs{display:flex;overflow-x:auto;scrollbar-width:thin;flex-wrap:nowrap}
+ .project-workspace .view-tabs>button{flex:0 0 auto;gap:3px;padding:4px 7px}
+ .project-workspace .view-tabs>button svg,.project-workspace .view-tabs .factory-prefix{display:none}
+ .project-workspace:has(.epics-view) .scope-toolbar:not(:has(.scope-options)):has(.scope-breadcrumb>button.current:only-child){display:none}
+ .epics-view:not(.component-detail-view) .epics-toolbar{padding:4px 12px;gap:2px}
+ .epics-view:not(.component-detail-view) .epics-summary{font-size:12px;line-height:1.3}
+ .epics-view .epic-component-header{padding:4px 12px 8px}
+ .epics-view .epic-component-header h2{font-size:18px}
+ .epics-view .epics-explanation{margin:0 0 3px}
+ .epics-view .epic-spec-preview{-webkit-line-clamp:1}
+ .epics-view .epic-notes{margin-top:5px;padding:5px}
+ .epics-view .epic-notes>span>span{display:none}
+ .epics-view .epic-component-progress{margin-top:5px}
+}

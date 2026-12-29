@@ -24,7 +24,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '26.12.1'
+          node-version: '26.15.1'
           cache: npm
           cache-dependency-path: client/package-lock.json
       - run: npm ci
@@ -34,10 +34,26 @@ jobs:
       - run: npm run build
         working-directory: client
 
+      - run: npm ci --prefix mcp
+      - run: npm test --prefix mcp
+      - name: Audit runtime and development dependencies
+        run: |
+          for app in client mcp; do
+            npm --prefix "$app" audit --omit=dev --audit-level=high
+            npm --prefix "$app" audit --audit-level=high
+          done
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.403'
+      - run: dotnet build Planner.sln
+      - run: npx playwright install --with-deps chromium --only-shell
+        working-directory: client
+      - run: python3 scripts/ci-native.py --suite browser
+
   native-tests:
     name: Native regressions (${{ matrix.suite }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -51,11 +67,11 @@ jobs:
           dotnet-version: '10.0.403'
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '26.12.1'
+          node-version: '26.15.1'
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.13'
-      - run: npm install --global postman-cli@1.75.0
+      - run: npm install --global --ignore-scripts postman-cli@1.104.0
         if: matrix.suite != 'core'
       - run: dotnet build Planner.sln --configuration Debug
       - run: python3 scripts/ci-native.py --suite ${{ matrix.suite }}

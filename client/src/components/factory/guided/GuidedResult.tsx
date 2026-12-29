@@ -3,6 +3,7 @@ import { ArrowRight, Check, Circle, Loader2, X } from 'lucide-react';
 import type { ProjectSetup } from '../../../lib/factory-setup';
 import { askForChanges, buildAgain, keepBuild, readBuild, startBuild, workingPhases } from '../../../lib/factory-builds';
 import type { BuildPhase, BuildSummary } from '../../../lib/factory-builds';
+import { useWorkspace } from '../../../lib/workspace';
 import { Button } from '../../ui/button';
 
 const progress: { phase: BuildPhase; label: string; detail: string }[] = [
@@ -37,7 +38,13 @@ function Report({ text }: { text: string }) {
 function Files({ build }: { build: BuildSummary }) {
  const files = build.changes?.files ?? [];
  if (!build.changes) return null;
- return <section><h3>Files changed</h3>{files.length ? <ul className="guided-files">{files.map(file => <li key={file.path}><code>{file.path}</code><span>{file.new ? 'new' : ''}{file.added !== null && <span className="added"> +{file.added}</span>}{file.removed !== null && !file.new && <span className="removed"> −{file.removed}</span>}</span></li>)}</ul> : <p className="guided-muted">No files changed.</p>}{build.changes.truncated && <p className="guided-muted">Only the first {files.length} files are listed.</p>}</section>;
+ return <section><h3>Files changed</h3>{files.length ? <ul className="guided-files">{files.map(file => <li key={file.path}><code>{file.path}</code><span>{file.new ? 'new' : ''}{file.added !== null && <span className="added"> +{file.added}</span>}{file.removed !== null && !file.new && <span className="removed"> −{file.removed}</span>}</span></li>)}</ul> : <p className="guided-muted">No files changed.</p>}{build.changes.truncated && <p className="guided-muted">Only the first {files.length} files are listed.</p>}
+  {build.changes.baseCommit && build.testedCommit && <details>
+   <summary>Review committed diff</summary>
+   <code>git diff --no-ext-diff --no-textconv {build.changes.baseCommit} {build.testedCommit} --</code>
+   <pre style={{overflow:'auto',maxHeight:'45vh'}}>{build.changes.patch ?? 'Full preview unavailable. Run the command above in the captured repository.'}</pre>
+  </details>}
+ </section>;
 }
 
 // Failures are reported at the end of test output, so it opens scrolled to the bottom.
@@ -57,6 +64,11 @@ function Tests({ build }: { build: BuildSummary }) {
 export function GuidedResult({ runId, setup, projectRevision, onFollow, onChanged, onBuildAnother, onOpenTask }: { runId: string; setup: ProjectSetup; projectRevision: number; onFollow: (runId: string) => void; onChanged: () => void; onBuildAnother: () => void; onOpenTask: (id: string) => void }) {
  const [build, setBuild] = useState<BuildSummary | null>(null), [error, setError] = useState(''), [actionError, setActionError] = useState('');
  const [keepFailed, setKeepFailed] = useState(false), [tick, setTick] = useState(0), [busy, setBusy] = useState(false), [asking, setAsking] = useState(false), [note, setNote] = useState('');
+ const {data}=useWorkspace();
+ const [destination,setDestination]=useState('');
+ const projectId=data.items.find(item=>item.id===build?.itemId)?.projectId;
+ const choices=data.statuses.filter(s=>s.projectId===projectId && s.isCompleted).sort((a,b)=>a.position-b.position);
+ const done=choices.length===1 ? choices[0] : choices.find(x=>x.id===destination);
  const shown = useRef<BuildPhase | null>(null);
  const agent = build?.agent ?? setup.providers.find(p => p.id === setup.connection?.provider)?.name ?? 'The agent';
  const working = !build || workingPhases.has(build.phase);
@@ -72,16 +84,16 @@ export function GuidedResult({ runId, setup, projectRevision, onFollow, onChange
   void load();
   return () => { abort.abort(); window.clearTimeout(timer); };
  }, [runId, tick, onFollow, onChanged]);
- useEffect(() => { setBuild(null); setAsking(false); setNote(''); setActionError(''); setKeepFailed(false); }, [runId]);
+ useEffect(() => { setBuild(null); setDestination(''); setAsking(false); setNote(''); setActionError(''); setKeepFailed(false); }, [runId]);
 
  async function act(action: () => Promise<BuildSummary>) {
   setBusy(true); setActionError('');
   try { const value = await action(); onChanged(); if (value.runId !== runId) onFollow(value.runId); else { shown.current = value.phase; setBuild(value); if (workingPhases.has(value.phase)) setTick(x => x + 1); } setAsking(false); setNote(''); return true; }
-  catch (cause) { setActionError((cause as Error).message); return false; }
+  catch (cause) { setActionError((cause as Error).message); setTick(x => x + 1); onChanged(); return false; }
   finally { setBusy(false); }
  }
  if (!build) return error ? <p role="alert" className="guided-error">{error}</p> : <p className="guided-muted"><Loader2 size={14} className="spin"/> Loading the build…</p>;
- const connection = setup.connection;
+
  const heading = build.phase === 'kept' ? `Kept “${build.title}”` : build.phase === 'yourTurn' ? 'Ready for you to check' : build.phase === 'failed' ? 'The build stopped' : build.phase === 'stopped' ? 'The build was stopped' : working ? `Building “${build.title}”` : build.title;
  const failedTest = build.failedWhile === 'testing' ? build.tests.find(test => test.state === 'failed') : undefined;
  const tryAgain = () => act(() => startBuild(build.itemId, projectRevision));
@@ -94,7 +106,7 @@ export function GuidedResult({ runId, setup, projectRevision, onFollow, onChange
   {working && <p className="guided-muted">This takes a few minutes. You can leave this page. The build carries on, and the steps list shows when it’s your turn.</p>}
 
   {build.phase === 'kept' && <>
-   <p className="guided-lead">The changes are merged into <code>{build.keptInto}</code>{build.keptCommit && <> as <code>{build.keptCommit.slice(0, 7)}</code></>}{connection && <> in <code>{connection.repositoryPath}</code></>}{build.taskDone ? ', and the task is marked done.' : '.'}</p>
+   <p className="guided-lead">The changes are merged into <code>{build.keptInto}</code>{build.keptCommit && <> as <code>{build.keptCommit.slice(0, 7)}</code></>} in <code>{build.targetRepository}</code>{build.taskDone ? ', and the task is marked done.' : '. The task is still open.'}</p>
    <div className="guided-actions"><Button onClick={onBuildAnother}>Build another task<ArrowRight size={14}/></Button></div>
   </>}
 
@@ -115,14 +127,21 @@ export function GuidedResult({ runId, setup, projectRevision, onFollow, onChange
    {actionError && <p role="alert" className="guided-error">{actionError}</p>}
    <div className="guided-actions"><Button variant="ghost" disabled={busy} onClick={() => setAsking(false)}>Cancel</Button><Button disabled={busy} blockedReason={!note.trim() && 'Say what should change.'} onClick={() => { void act(() => askForChanges(build, note.trim())); }}>{busy && <Loader2 size={14} className="spin"/>}Send back</Button></div>
   </div> : <>
-   {build.phase === 'yourTurn' && connection && <p className="guided-muted guided-keep-note">Keeping merges this into <code>{connection.baseRef}</code> in <code>{connection.repositoryPath}</code> and marks the task done.</p>}
+   {build.phase === 'yourTurn' && <div className="guided-keep-note">
+    <p>Keep merges the tested commit <code>{build.testedCommit ?? 'unavailable'}</code> into <code>{build.targetBranch}</code> in <code>{build.targetRepository}</code>.</p>
+    <p>This is your local decision. Formal acceptance QA and independent approval are separate.</p>
+    {choices.length===1 && <p>The task moves to {done?.name}.</p>}
+    {choices.length>1 && <label>Move task to<select value={destination} onChange={e=>setDestination(e.target.value)}>
+     <option value="">Choose a completed column</option>{choices.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}
+    </select></label>}
+   </div>}
    {actionError && <p role="alert" className="guided-error">{actionError}</p>}
    <div className="guided-actions">
     {build.phase === 'failed' && <Button variant="ghost" onClick={() => onOpenTask(build.itemId)}>Edit the task</Button>}
     {build.phase === 'failed' && <Button variant="secondary" disabled={busy} onClick={() => { void tryAgain(); }}>Try again</Button>}
     <Button variant={build.phase === 'failed' ? 'default' : 'secondary'} disabled={busy} onClick={() => setAsking(true)}>Ask for changes</Button>
-    {build.phase === 'yourTurn' && keepFailed && <Button variant="secondary" disabled={busy} onClick={() => { void act(() => buildAgain(build)); }}>Build again from the latest {connection?.baseRef ?? 'version'}</Button>}
-    {build.phase === 'yourTurn' && <Button disabled={busy} onClick={() => { void act(() => keepBuild(build)).then(kept => setKeepFailed(!kept)); }}>{busy ? <Loader2 size={14} className="spin"/> : <Check size={14}/>}Keep the changes</Button>}
+    {build.phase === 'yourTurn' && (keepFailed || !build.testedCommit) && <Button variant="secondary" disabled={busy} onClick={() => { void act(() => buildAgain(build)); }}>Build again from the latest {build.targetBranch}</Button>}
+    {build.phase === 'yourTurn' && <Button disabled={busy} blockedReason={!build.testedCommit ? 'Rebuild to obtain stable passing checks.' : !done ? (choices.length ? 'Select a completed column.' : 'Mark a Board column as completed first.') : undefined} onClick={() => { if(done) void act(() => keepBuild(build,done.id)).then(kept => setKeepFailed(!kept)); }}>{busy ? <Loader2 size={14} className="spin"/> : <Check size={14}/>}Keep the changes</Button>}
    </div>
   </>)}
   {build.phase === 'stopped' && <div className="guided-actions"><Button disabled={busy} onClick={() => { void tryAgain(); }}>Build it again</Button></div>}

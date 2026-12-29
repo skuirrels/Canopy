@@ -1,0 +1,21 @@
+$kind: http-request
+description: Keeps the tested commit on its captured local branch. Requires current, stable checks, unchanged inputs and an unchanged base. Choose completedStatusId when multiple columns count as completed. A missing completion destination blocks Keep. expectedRevision is the build's revision.
+url: "{{baseUrl}}/api/factory/builds/:id/keep"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: "{{buildId}}"
+    disabled: false
+    description: "(Required) "
+body:
+  type: json
+  content: |-
+    {
+      "requestId": "{{$guid}}",
+      "expectedRevision": {{buildRevision}},
+      "completedStatusId": null
+    }
+order: 2000

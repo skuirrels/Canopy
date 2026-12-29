@@ -40,3 +40,13 @@ test('preserves inline-code acceptance so generic type and XML examples remain s
  assert.equal(result.items[1].acceptance,'Resolve `<Target Name="Build">`');
  assert.doesNotThrow(()=>parseMarkdown(result.items[1].markdown+'\n\n## Acceptance\n'+result.items[1].acceptance));
 });
+
+test('keeps explicit verification methods separate from acceptance and leaves blanks for clarification', () => {
+ const {items} = parsePlan(`| Task | Acceptance | Verification method |
+|---|---|---|
+| Create | Appears | Run the creation test |
+| Edit | Persists | |
+1. Reopen
+   Verification: Restart`, 'verify.md');
+ assert.deepEqual(items.slice(1).map(i=>i.verificationMethod), ['Run the creation test', '', 'Restart']);
+});

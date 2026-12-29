@@ -23,6 +23,11 @@ public sealed class ProjectGraph(Project project, List<WorkItem> items, List<Wor
                 if (found.Add(child.Id)) queue.Enqueue(child.Id);
         return found;
     }
+    public WorkItem FirstComponent(string title, Guid? parent)
+    {
+        if (parent.HasValue || Items.Count != 0) throw new RuleException("Choose a parent in the existing project.", 409);
+        return Add(title, null, null);
+    }
     public WorkItem Add(string title, Guid? parent, Guid? status)
     {
         RequireParent(parent);

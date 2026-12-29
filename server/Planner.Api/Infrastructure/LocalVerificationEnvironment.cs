@@ -106,6 +106,10 @@ public sealed class LocalVerificationEnvironment( IMarkdownFiles markdown, Agent
         }
         return result.ToString();
     }
+    internal Task<string> CommittedPatch(string directory, string baseline, string tested, CancellationToken ct) =>
+        Git(directory, ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", baseline, tested, "--"],
+            ct, limit: options.MaxOutputCharacters);
+
     internal Task<string> ReadGit(string directory, string[] arguments, CancellationToken ct, bool acceptDiff = false) => Git(directory, arguments, ct, acceptDiff);
     private async Task<string> Git(string directory, string[] arguments, CancellationToken ct, bool acceptDiff = false, int? limit = null)
     {

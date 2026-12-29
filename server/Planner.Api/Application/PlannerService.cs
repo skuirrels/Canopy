@@ -39,7 +39,15 @@ public sealed class PlannerService(IWorkspaceStore store, IReadOnlyList<Workflow
     }, ct);
     public Task<WorkspaceData> AddItem(Guid projectId, CreateItem input, CancellationToken ct) => store.WriteAsync(data =>
     {
-        var graph = data.Graph(projectId, input.ExpectedRevision); var item = graph.Add(input.Title, input.ParentId, input.StatusId);
+        var graph = data.Graph(projectId, input.ExpectedRevision);
+        var parent = input.ParentId;
+        if (input.ComponentTitle is not null)
+        {
+            var component = graph.FirstComponent(input.ComponentTitle, parent);
+            data.Items.Add(component);
+            parent = component.Id;
+        }
+        var item = graph.Add(input.Title, parent, input.StatusId);
         data.Items.Add(item); graph.Project.Touch();
     }, ct);
     public Task<WorkspaceData> UpdateItem(Guid id, EditItem input, CancellationToken ct) => store.WriteAsync(data =>

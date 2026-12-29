@@ -104,11 +104,13 @@ print(json.dumps({'type':'item.completed','item':{'type':'agent_message','text':
             if predicate(value): return value
             time.sleep(.1)
         raise AssertionError(('Run did not reach expected state', read(run)))
-    def prepare(definition, name='Execution fixture'):
+    def configure(definition, name='Execution fixture'):
         draft = call(f'/api/factory/projects/{pid}/pipelines', 'POST', dict(expectedRevision=revision(), name=name, description='Explicit test input', source='Regression fixture', definition=definition), 201)
         detail = call(f"/api/factory/pipelines/{draft['pipeline']['id']}/publish", 'POST', dict(expectedRevision=revision(), expectedDraftRevision=1))
         version = detail['versions'][0]
         call(f'/api/factory/tasks/{tid}/configuration', 'PUT', dict(expectedRevision=revision(), pipelineVersionId=version['id'], overrides={'steps': []}))
+    def prepare(definition, name='Execution fixture'):
+        configure(definition,name)
         return call(f'/api/factory/tasks/{tid}/runs', 'POST', dict(expectedRevision=revision(), requestId=str(uuid.uuid4())), 201)
     def dispatch(run): return call(f"/api/factory/runs/{run['run']['id']}/start", 'POST', dict(requestId=str(uuid.uuid4()), expectedRevision=run['run']['revision']))
     def decide(run, approved=True, note='Operator reviewed fixture evidence'):
@@ -135,6 +137,14 @@ print(json.dumps({'type':'item.completed','item':{'type':'agent_message','text':
             dict(id='verify', name='Verify', group='Check', dependsOn=['build'], steps=[verify]),
             dict(id='review', name='Review', group='Check', dependsOn=['verify'], steps=[dict(id='artifacts', name='Inspect evidence', kind='artifact', consumes=['verification']),dict(id='review', name='Review changes', kind='agent', role='review', permission='read-only', instructions='Review the actual changes and verification evidence.', consumes=['changes','verification'], produces=['review'])]),
             dict(id='accept', name='Accept', group='Accept', dependsOn=['review'], steps=[dict(id='approve', name='Accept evidence', kind='manual', instructions='Review the evidence before acceptance.', consumes=['review'])]) ]}
+        if '--guided' in sys.argv:
+            from guided_regression import exercise
+            def restart():
+                process.terminate()
+                process.wait(timeout=30)
+                start()
+            exercise(repo, call, check, configure, definition, pid, tid, revision, connection, restart, fake, scratch, env, lambda: process)
+            sys.exit(0)
         prepared = prepare(definition); baseline = call('/api/workspace')
         start_body = dict(requestId=str(uuid.uuid4()), expectedRevision=prepared['run']['revision']); start_path=f"/api/factory/runs/{prepared['run']['id']}/start"
         call(start_path, 'POST', start_body, 403, {'Origin': 'https://example.invalid'})

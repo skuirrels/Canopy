@@ -9,9 +9,9 @@ generated from the checked-in subset and adapted to an explicit local fixture.
 
 Run `python3 scripts/factory-intake-regression.py`. The runner starts Postman
 simulation, resolves its emitted listening address including `/github`, then
-starts the real .NET adapter and native DuckDB. The fixture is supplied through
-`CANOPY_INTAKE_FIXTURE`; no application sample fallback exists. Do not deploy this
-mock: it intentionally reads local fixture files. Unsupported calls return 501.
+starts the real .NET adapter and native DuckDB. The runner sends each fixture to the local
+`PUT /__fixture` route. The sandbox keeps the data in memory for this run only.
+Keep this test-only mock local. Unsupported calls return 501.
 
 The regression proves real paginated HTTP reads, PR/label/closed filtering,
 immutable IDs, exact retry deduplication, malformed/error/HTML/hanging/oversized

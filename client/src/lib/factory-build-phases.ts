@@ -6,9 +6,10 @@ export type BuildSummary = {
  runId: string; itemId: string; title: string; revision: number; state: string; phase: BuildPhase;
  failedWhile: 'writing' | 'testing' | 'checking' | 'starting' | null; problem: string | null;
  agent: string; model: string | null;
- changes: { files: BuildFile[]; truncated: boolean } | null;
+ changes: { files: BuildFile[]; truncated: boolean; baseCommit: string | null; patch: string | null } | null;
  builderReport: string | null; reviewReport: string | null; tests: BuildTest[];
  changeRequest: string | null; previousRunId: string | null; nextRunId: string | null;
+ testedCommit: string | null; targetBranch: string; targetRepository: string;
  keptInto: string | null; keptCommit: string | null; taskDone: boolean;
  createdAt: string; finishedAt: string | null;
 };

@@ -8,7 +8,7 @@ import type { Workspace } from './types';
 type PlannerContext = {
  data: Workspace; loading: boolean; error: string | null; pending: number;
  refresh: () => Promise<void>;
- mutate: (path: string, method: string, body?: unknown, projectId?: string) => Promise<Workspace>;
+ mutate: (path: string, method: string, body?: unknown, projectId?: string, matches?: (workspace:Workspace)=>boolean) => Promise<Workspace>;
 };
 const Context = createContext<PlannerContext | null>(null);
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
@@ -18,7 +18,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
  const apply = useCallback((next: Workspace) => { latest.current = next; setData(next); }, []);
  const refresh = useCallback(async () => { setError(null); try { apply(await request()); } catch (e) { setError((e as Error).message); } finally { setLoading(false); } }, [apply]);
  useEffect(() => { void refresh(); }, [refresh]);
- const mutate = useCallback((path: string, method: string, body?: unknown, projectId?: string): Promise<Workspace> => {
+ const mutate = useCallback((path: string, method: string, body?: unknown, projectId?: string, matches?: (workspace:Workspace)=>boolean): Promise<Workspace> => {
    setPending(n => n + 1);
    const operation = queue.current.catch(() => undefined).then(async () => {
      let url = path; let payload = body;
@@ -28,7 +28,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
        if (method === 'DELETE') url += `${path.includes('?') ? '&' : '?'}expectedRevision=${project.revision}`;
        else payload = { ...(body as object), expectedRevision: project.revision };
      }
-     try { const next = await request(url, method, payload); apply(next); return next; }
+     try {
+       if (matches && !matches(latest.current)) throw new ApiError('The saved version changed. Review your edits.',409);
+       const next = await request(url, method, payload); apply(next); return next; }
      catch (e) {
        toast.error((e as Error).message, { duration: 8000 });
        if (e instanceof ApiError && e.status === 409) await refresh();

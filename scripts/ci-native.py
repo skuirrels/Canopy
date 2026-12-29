@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run native API checks against disposable databases, never the live workspace.
 
-Prerequisites: a Debug backend build, Python, Git and Postman CLI 1.75.0.
+Prerequisites: a Debug backend build, Python, Git and Postman CLI 1.104.0.
 Provider regressions use local protocol fixtures; no model or GitHub calls.
 """
 import json
@@ -24,7 +24,7 @@ def run(*args, env=None):
     subprocess.run(list(map(str, args)), cwd=ROOT, env=env, check=True)
 
 
-def workspace_regression():
+def workspace_regression(browser=False):
     with tempfile.TemporaryDirectory(prefix='canopy-ci-') as directory:
         scratch = Path(directory).resolve()
         with socket.socket() as sock:
@@ -55,7 +55,20 @@ def workspace_regression():
                     if time.monotonic() >= deadline:
                         raise TimeoutError('Isolated backend did not become ready.')
                     time.sleep(.1)
-                run(sys.executable, ROOT / 'scripts/api-regression.py', env=env)
+                if browser:
+                    env['PLANNER_TEST_URL'] = base
+                    run('npm', '--prefix', 'mcp', 'run', 'test:integration', env=env)
+                    run('node', ROOT / 'client/browser/regression.mjs', env=env)
+                    example = [sys.executable, ROOT / 'scripts/add-example.py', '--base-url', base]
+                    with urllib.request.urlopen(base + '/api/workspace') as response:
+                        before = json.load(response)
+                    bad = subprocess.run([*example, '--map', 'To Do=Unconfigured test column'], capture_output=True)
+                    assert bad.returncode and b'Invalid workflow mapping' in bad.stderr
+                    with urllib.request.urlopen(base + '/api/workspace') as response:
+                        assert json.load(response) == before
+                    run(*example)
+                else:
+                    run(sys.executable, ROOT / 'scripts/api-regression.py', env=env)
             except BaseException:
                 log.flush()
                 log.seek(0)
@@ -73,11 +86,19 @@ def workspace_regression():
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--suite', choices=('all', 'core', 'providers', 'deployments', 'parallel', 'calibration'), default='all')
+    parser.add_argument('--suite', choices=('all', 'workspace', 'browser', 'core', 'providers', 'deployments', 'parallel', 'calibration'), default='all')
     suite = parser.parse_args().suite
+    if suite == 'workspace':
+        workspace_regression()
+        sys.exit(0)
+    if suite == 'browser':
+        workspace_regression(browser=True)
+        run(sys.executable, ROOT / 'scripts/factory-setup-regression.py', '--browser-tasks')
+        sys.exit(0)
     if suite in ('all', 'core'):
         run(sys.executable, ROOT / 'scripts/canopy-skills-configuration-test.py')
         run(sys.executable, ROOT / 'scripts/factory-setup-regression.py')
+        run(sys.executable, ROOT / 'scripts/factory-execution-regression.py', '--guided')
         run('dotnet', 'run', '--project', ROOT / 'tests/Planner.SetupMigrationRegression')
         run('dotnet', 'run', '--project', ROOT / 'tests/Planner.StoreRegression', '--',
             API / 'factory-templates.json')

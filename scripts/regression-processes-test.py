@@ -8,7 +8,7 @@ from regression_processes import start_group, stop_group
 for ignore in (False, True):
     child_code = (
         'import signal,sys,time;'
-        + ('signal.signal(signal.SIGINT,signal.SIG_IGN);' if ignore else '')
+        + ('signal.signal(signal.SIGINT,signal.SIG_IGN);' if ignore else 'signal.signal(signal.SIGINT,signal.default_int_handler);')
         + 'print("ready",flush=True);time.sleep(60)'
     )
     parent_code = '''import signal,subprocess,sys,time

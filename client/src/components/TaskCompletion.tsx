@@ -34,7 +34,7 @@ export function TaskCompletion({ item, returnFocusRef }: { item: Item; returnFoc
   } catch { /* The workspace reports validation, revision and persistence errors. Keep confirmation open to retry. */ }
   finally { submitting.current = false; setSaving(false); }
  }
- if (status?.isCompleted) return <span className="task-completion task-completion-done" style={{ color: status.color }} aria-label={`${item.title}: ${status.name}`}><span className="task-completion-circle"><Check size={13} strokeWidth={2.5}/></span></span>;
+ if (status?.isCompleted) return <span role="img" className="task-completion task-completion-done" style={{ color: status.color }} aria-label={`${item.title}: ${status.name}`}><span className="task-completion-circle"><Check size={13} strokeWidth={2.5}/></span></span>;
  return <Dialog.Root open={open} onOpenChange={value => { if (!submitting.current) setOpen(value); }}>
   <Dialog.Trigger asChild><button type="button" className="task-completion" aria-label={`Mark ${item.title} as done`} data-tooltip={target ? 'Mark as done' : noCompletedStatus} aria-describedby={target ? undefined : noCompletedStatusId(item.projectId)} disabled={pending > 0 || !target}><span className="task-completion-circle"><Check size={13} strokeWidth={2.5}/></span></button></Dialog.Trigger>
   <Dialog.Portal><Dialog.Overlay className="dialog-overlay"/><Dialog.Content className="dialog-content task-completion-dialog" onOpenAutoFocus={event => { event.preventDefault(); cancel.current?.focus(); }} onCloseAutoFocus={event => {

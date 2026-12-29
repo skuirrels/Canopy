@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--base-url', required=True, help='Explicit URL of the planner instance to populate')
 parser.add_argument('--anchor-date', type=date.fromisoformat, default=datetime.now(ZoneInfo('Europe/London')).date())
+parser.add_argument('--map', action='append', default=[], metavar='EXAMPLE=CONFIGURED')
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
 fixture = json.loads((root / 'examples/website-launch.json').read_text())
@@ -27,6 +28,19 @@ state = call('/api/workspace')
 before = state
 if any(p['name'] == fixture['name'] for p in state['projects']):
     raise SystemExit('The example project already exists. No data was changed; your edits are preserved.')
+workflow = call('/api/workflow-defaults')
+configured = {s['name']: s['isCompleted'] for s in workflow}
+mapping = {}
+for entry in args.map:
+    source, separator, target = entry.partition('=')
+    if not separator or source not in {t['status'] for t in fixture['tasks']} or target not in configured or source in mapping:
+        raise SystemExit(f'Invalid workflow mapping {entry!r}. No changes made.')
+    mapping[source] = target
+for task in fixture['tasks']:
+    task['status'] = mapping.get(task['status'], task['status'])
+missing = {t['status'] for t in fixture['tasks']} - configured.keys()
+if missing or len(configured) != len(workflow):
+    raise SystemExit(f'Workflow mismatch {missing}. Supply explicit --map values for distinct configured columns. No changes made.')
 keys = {t['key'] for t in fixture['tasks']}
 assert len(keys) == len(fixture['tasks']), 'Example keys must be unique.'
 for task in fixture['tasks']:
@@ -41,7 +55,8 @@ pid = project['id']
 columns = {s['name']: s['id'] for s in state['statuses'] if s['projectId'] == pid}
 missing = {t['status'] for t in fixture['tasks']} - columns.keys()
 if missing:
-    raise SystemExit(f'Configured workflow is missing example statuses: {missing}. Project {pid} is empty; no fallback values were used.')
+    call(f"/api/projects/{pid}?expectedRevision={project['revision']}", 'DELETE')
+    raise SystemExit(f'Workflow changed during example creation: {missing}. Removed the empty project.')
 people = {p['name']: p['id'] for p in state['people']}
 for name in fixture['people']:
     if name not in people:
@@ -73,7 +88,7 @@ for task in fixture['tasks']:
         {'type': 'heading', 'attrs': {'level': 2}, 'content': [{'type': 'text', 'text': 'Outcome'}]},
         paragraph(task['outcome']),
         {'type': 'heading', 'attrs': {'level': 3}, 'content': [{'type': 'text', 'text': 'Acceptance checklist'}]},
-        {'type': 'taskList', 'content': [{'type': 'taskItem', 'attrs': {'checked': task['status'] == 'Done'},
+        {'type': 'taskList', 'content': [{'type': 'taskItem', 'attrs': {'checked': configured[task['status']]},
             'content': [paragraph(text)]} for text in task['acceptance']]},
         {'type': 'heading', 'attrs': {'level': 3}, 'content': [{'type': 'text', 'text': 'Try it out'}]},
         paragraph('Change the status, add a subitem, move this branch, or follow a dependency to see the same task in both views.')

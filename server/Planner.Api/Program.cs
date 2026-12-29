@@ -101,6 +101,8 @@ await using (var scope = app.Services.CreateAsyncScope())
     await PlannerDatabase.Initialize(db, CancellationToken.None);
 }
 await app.Services.GetRequiredService<StartupRunRecovery>().Recover(CancellationToken.None);
+await using (var scope = app.Services.CreateAsyncScope())
+    await scope.ServiceProvider.GetRequiredService<FactoryBuildService>().RecoverKeeps();
 app.MapOpenApi();
 app.MapAgentEndpoints();
 app.MapSpecFileEndpoints();
@@ -112,10 +114,13 @@ var revision = informationalVersion?.Split('+').LastOrDefault();
 if (revision is null || !System.Text.RegularExpressions.Regex.IsMatch(revision, "^[a-f0-9]{40}$")) revision = null;
 app.MapGet("/api/health", () => Results.Ok(new { status = "ready", database = "DuckDB", authentication = "phase-2", instanceId, revision }));
 app.MapGet("/api/workspace", (PlannerService service, CancellationToken ct) => service.Read(ct));
+app.MapGet("/api/workflow-defaults", ([Microsoft.AspNetCore.Mvc.FromServices] IReadOnlyList<WorkflowDefault> defaults) => defaults)
+    .WithSummary("Read the configured workflow for new projects");
 app.MapPost("/api/projects", (CreateProject input, PlannerService service, CancellationToken ct) => service.AddProject(input, ct));
 app.MapPatch("/api/projects/{id:guid}", (Guid id, EditProject input, PlannerService service, CancellationToken ct) => service.UpdateProject(id, input, ct));
 app.MapDelete("/api/projects/{id:guid}", (Guid id, long expectedRevision, PlannerService service, CancellationToken ct) => service.DeleteProject(id, expectedRevision, ct));
-app.MapPost("/api/projects/{id:guid}/items", (Guid id, CreateItem input, PlannerService service, CancellationToken ct) => service.AddItem(id, input, ct));
+app.MapPost("/api/projects/{id:guid}/items", (Guid id, CreateItem input, PlannerService service, CancellationToken ct) => service.AddItem(id, input, ct))
+    .WithDescription("Create a task. In an empty project componentTitle creates its first parent in the same transaction. Omit parentId in that case.");
 app.MapPost("/api/projects/{id:guid}/plan-imports", (Guid id, ImportPlan input, PlanImportService service, CancellationToken ct) => service.Import(id, input, ct))
     .WithSummary("Import a reviewed plan draft")
     .WithDescription("Atomically creates components, tasks, acceptance criteria and dependencies. Source and item keys identify previous imports, which are preserved. Explicit existingItemId adopts a task in this project without editing it. Unknown references, hierarchy/dependency cycles and stale revisions reject the entire import.")

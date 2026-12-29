@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { ReactFlow, ReactFlowProvider, Background, Controls, MiniMap, Handle, Position, applyNodeChanges, useReactFlow, BackgroundVariant, MarkerType, useUpdateNodeInternals, useNodesInitialized, ControlButton } from '@xyflow/react';
-import type { Node, Edge, NodeProps, NodeChange, Connection } from '@xyflow/react';
+import { ReactFlow, ReactFlowProvider, Background, Controls, MiniMap, Handle, Position, useReactFlow, BackgroundVariant, MarkerType, useUpdateNodeInternals, useNodesInitialized, ControlButton } from '@xyflow/react';
+import type { Node, Edge, NodeProps, NodeChangeset, Connection } from '@xyflow/react';
 import ELK from 'elkjs/lib/elk-api.js';
 import elkWorker from 'elkjs/lib/elk-worker.min.js?url';
 import { Plus, GitBranch, ChevronRight, ChevronDown, Expand, WandSparkles, Link2, Focus, FileText, ArrowRight, ArrowDown, ChevronUp } from 'lucide-react';
@@ -124,7 +124,7 @@ function MapCanvas({ project, items, focusId, onOpen, onFocus, onAdd }: { projec
   void arrange().catch(() => { if (!cancelled) { setArranging(false); toast.error('The map could not be arranged. Try Auto arrange again.'); } }); return () => { cancelled = true; };
  }, [visibleKey, visible, allItems, focusId, rootId, project.name, project.color, project.id, data.statuses, data.people, data.dependencies, collapsed, layoutVersion, links, mutate, direction]);
  function chooseDirection(next: MapDirection) { localStorage.setItem(mapDirectionKey(project.id), next); if (next !== direction) { setArranging(true); setDirection(next); } }
- const onNodesChange = useCallback((changes: NodeChange<MapNode>[]) => setNodes(current => applyNodeChanges(changes, current)), []);
+ const onNodesChange = useCallback((changes: NodeChangeset<MapNode>) => setNodes(current => changes.applyTo(current)), []);
  async function connect(connection: Connection) {
   const target = allItems.find(i => i.id === connection.target); const source = allItems.find(i => i.id === connection.source); if (!source || !target) return;
   const current = fields(target, data.dependencies); if (current.dependencyIds.includes(source.id)) return;

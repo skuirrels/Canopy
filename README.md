@@ -107,11 +107,11 @@ The **Example · Website launch** project is fictional and editable. Its source 
 python3 scripts/add-example.py --base-url http://127.0.0.1:5274
 ```
 
-Run this only when you want example data. It never runs on startup and refuses to overwrite an existing project of the same name, preserving any edits you make to the example.
+The loader checks `GET /api/workflow-defaults` before writing. Use repeated `--map 'EXAMPLE=CONFIGURED'` arguments when your workflow names differ. Run this only when you want example data. It never runs on startup and refuses to overwrite an existing project of the same name, preserving any edits you make to the example.
 
 ## Architecture
 
-React, TypeScript and Vite; Tailwind with shadcn-style Radix primitives; dnd-kit; React Flow with ELK in a web worker; Tiptap. ASP.NET Core / EF Core 10; released `DuckDB.EFCoreProvider` **1.27.0**.
+React, TypeScript and Vite; Tailwind with shadcn-style Radix primitives; dnd-kit; React Flow with ELK in a web worker; Tiptap. ASP.NET Core / EF Core 10; released `DuckDB.EFCoreProvider` **1.37.1**.
 
 `Domain` owns hierarchy, dependency, date and ordering rules. `Application` orchestrates use cases behind `IWorkspaceStore`. `Infrastructure` supplies EF persistence and tracked migrations. Endpoints only bind requests and call application services. Project revisions prevent stale writes; a single writer serializes transactions. Every successful mutation response follows database commit.
 
@@ -119,7 +119,16 @@ References use scalar UUIDs with domain-enforced relationships. This intentional
 
 This native DuckDB deployment requires **one backend process owning the database file**, on persistent local storage. It is not configured for multiple web replicas. Keep it on loopback while authentication is absent. For a different file, set `Database__Path`; for a different address use `--urls` (and update Vite's development proxy if needed). Back up the database **after stopping the API**, copying the `.duckdb` file; retain any existing WAL alongside it. Never copy a changing live file as a backup.
 
-The existing `Planner.sln` / `Planner.Api` names, `PLANNER_*` settings, browser storage keys and JSON snapshot identifier remain compatible with earlier local installations.
+Before upgrading, keep an untouched stopped-process backup. Verify a **second copy** with its matching WAL in an isolated directory. Set `Database__Path` to that copy, start one API, check projects, tasks, notes and assignments, stop it and reopen the copy. For rollback, stop the upgraded API and start the previous build against a fresh copy of the untouched backup. Preserve the upgraded database separately. Work after the backup needs separate reconciliation. Back up external Git repositories, worktrees and linked files separately.
+
+**Export project JSON** creates a `canopy-project-v2` sharing snapshot. It includes project details, workflow statuses, items, dependencies, assigned people including co-assignees, notes and plan import receipts with source basenames. It omits linked file paths, unrelated contacts and Factory configuration and history. Review typed text, Markdown and imported source material for sensitive content before sharing. Canopy has no JSON restore action.
+
+## Saving work
+
+An empty Board offers **Create first component**. Choosing **Add task** in a column can create the first parent and child together. Project progress includes components. Task progress excludes them. Open **Notes** in task details to follow notes across hierarchy changes.
+
+When another tab or MCP edits the same task, review the current and local values. **Use current version** discards the draft. **Use my edits** applies only fields changed from the draft baseline. Closing a conflict keeps it in this browser. Resolve drafts before clearing browser data.
+
 
 ## Validation
 
