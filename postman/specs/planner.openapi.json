@@ -37,8 +37,12 @@
                 }
               }
             }
+          },
+          "304": {
+            "description": "Not Modified"
           }
-        }
+        },
+        "description": "Returns the workspace or 304 when If-None-Match matches the last observed weak ETag. Use project revisions for writes."
       }
     },
     "/api/projects": {
@@ -6594,6 +6598,40 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/WorkflowDefault"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/batch": {
+      "post": {
+        "tags": [
+          "Planner.Api"
+        ],
+        "summary": "Create projects and nested tasks atomically",
+        "description": "Each group supplies either a new project or an existing project ID and revision. Task keys are unique per group. Parent keys must precede their children. Any error cancels every group.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CreatedGroup"
                   }
                 }
               }
@@ -15754,6 +15792,133 @@
             "type": "boolean"
           }
         }
+      },
+      "BatchGroup": {
+        "required": [
+          "newProject",
+          "projectId",
+          "expectedRevision",
+          "tasks"
+        ],
+        "type": "object",
+        "properties": {
+          "newProject": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CreateProject"
+              }
+            ]
+          },
+          "projectId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "expectedRevision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BatchTask"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "BatchTask": {
+        "required": [
+          "key",
+          "title",
+          "parentKey",
+          "parentId",
+          "statusId"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "parentKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "parentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "statusId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreatedGroup": {
+        "required": [
+          "projectId",
+          "revision",
+          "taskIds"
+        ],
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "taskIds": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "ProjectBatch": {
+        "required": [
+          "groups"
+        ],
+        "type": "object",
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BatchGroup"
+            }
+          }
+        },
+        "additionalProperties": false
       }
     }
   },

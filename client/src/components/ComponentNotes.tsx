@@ -101,7 +101,10 @@ function NoteDialog({item,selected,notes,setSelectedId,onClose,createdHere,focus
   try { await save(); } catch { toast.error('This note could not be saved. Your draft is kept in this browser; retry before closing.'); return; }
   // A note opened and left blank was never written, so it should not stay behind as clutter.
   const blank = notes.filter(note => createdHere.current.has(note.id) && blankNote(note.id === selectedId && latest.current ? latest.current : noteFields(note)));
-  for (const note of blank) { try { await mutate(`/api/notes/${note.id}`, 'DELETE', undefined, item.projectId); remember(draftKey(note.id), null); } catch { /* reported */ } }
+  for (const note of blank) { try { await mutate(`/api/notes/${note.id}`, 'DELETE', undefined, item.projectId, state => {
+    const current = state.notes?.find(n => n.id === note.id);
+    return !!current && blankNote(current) && current.heldOn === note.heldOn;
+  }); remember(draftKey(note.id), null); } catch { /* reported */ } }
   onClose();
  }
  const today = taskDateShortcut(0);

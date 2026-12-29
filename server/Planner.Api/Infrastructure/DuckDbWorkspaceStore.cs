@@ -4,6 +4,10 @@ namespace Planner.Api.Infrastructure;
 
 public sealed class DuckDbWorkspaceStore(IDbContextFactory<PlannerDb> factory) : IWorkspaceStore, IDisposable
 {
+    // Single process and writer. Restarting invalidates every browser validator.
+    private volatile string changeTag = NewTag();
+    private static string NewTag() => $"W/\"{Guid.NewGuid():N}\"";
+    public string ChangeTag => changeTag;
     private readonly SemaphoreSlim writer = new(1, 1);
     public async Task<WorkspaceData> ReadAsync(CancellationToken ct)
     {
@@ -60,12 +64,14 @@ public sealed class DuckDbWorkspaceStore(IDbContextFactory<PlannerDb> factory) :
             Sync(db, factoryRuns, data.FactoryRuns); Sync(db, stageRuns, data.FactoryStageRuns); Sync(db, stepRuns, data.FactoryStepRuns);
             Sync(db, specFiles, data.SpecFiles); Sync(db, notes, data.Notes);
             Sync(db, pipelines, data.FactoryPipelines); Sync(db, versions, data.PipelineVersions); Sync(db, taskFactory, data.TaskFactoryConfigurations);
-            await db.SaveChangesAsync(ct);
+            var changed = await db.SaveChangesAsync(ct) > 0;
             // Return the database's actual representation, including timestamp precision,
             // from the same transaction. Tracked pre-save values can differ on Linux.
             db.ChangeTracker.Clear();
             var persisted = await Load(db, ct);
-            await transaction.CommitAsync(ct); return persisted;
+            await transaction.CommitAsync(ct);
+            if (changed) changeTag = NewTag();
+            return persisted;
         }
         finally { writer.Release(); }
     }

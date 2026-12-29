@@ -3,7 +3,7 @@ export class PlannerError extends Error {
 }
 export class Planner {
  constructor(config) { this.config = config; }
- async request(path = 'workspace', method = 'GET', body) {
+ async send(path, method, body) {
   let response;
   try {
    response = await fetch(new URL(`api/${path}`, this.config.baseUrl), { method, headers: { 'Content-Type':'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(this.config.timeoutMs), redirect: 'error' });
@@ -13,6 +13,10 @@ export class Planner {
   let value;
   try { value = await response.json(); } catch { throw new PlannerError(`Canopy returned an invalid response (HTTP ${response.status}). Read the project before retrying a write.`, response.status); }
   if (!response.ok) throw new PlannerError(value.title ?? `Canopy rejected the request (HTTP ${response.status}).`, response.status);
+  return value;
+ }
+ async request(path = 'workspace', method = 'GET', body) {
+  const value = await this.send(path, method, body);
   if (!Array.isArray(value.projects) || !Array.isArray(value.items) || !Array.isArray(value.statuses) || !Array.isArray(value.people) || !Array.isArray(value.dependencies)) throw new PlannerError('The response is not a Canopy workspace. Check PLANNER_URL.');
   return value;
  }

@@ -1,0 +1,24 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/projects/batch'
+order: 11500
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {"groups":[{"projectId":"{{projectId}}","expectedRevision":{{revision}},"tasks":[{"key":"parent","title":"Batch parent"},{"key":"child","title":"Batch child","parentKey":"parent"}]}]}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Batch returns the new IDs and project revision', () => {
+        pm.response.to.have.status(200);
+        const [group] = pm.response.json();
+        pm.expect(group.projectId).to.equal(pm.collectionVariables.get('projectId'));
+        pm.expect(group.taskIds.parent).to.be.a('string');
+        pm.expect(group.taskIds.child).to.be.a('string').and.not.equal(group.taskIds.parent);
+        pm.collectionVariables.set('revision',String(group.revision));
+        pm.collectionVariables.set('batchIds',JSON.stringify(group.taskIds));
+      });

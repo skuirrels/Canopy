@@ -79,7 +79,7 @@ Back up the native DuckDB file before applying changes. Add `--apply --snapshot 
 
 ## Claude and Codex (MCP)
 
-The local MCP server exposes projects, nested tasks, Markdown spec uploads, hours estimates, dates, assignees, dependencies and component ordering through the same Canopy API and DuckDB backend. Install with `npm --prefix mcp ci`, then run `node mcp/src/index.mjs --check` and `node mcp/src/index.mjs --print-config` for ready-to-copy Claude Desktop/Codex connection settings. See [MCP setup and tools](mcp/README.md) for the complete guide, upload folder configuration, read-only mode and example prompts.
+The local MCP server supports project creation and editing, atomic batches, call notes, nested tasks, Markdown spec uploads, hours estimates, dates, assignees, dependencies and component ordering through the same Canopy API and DuckDB backend. Install with `npm --prefix mcp ci`, then run `node mcp/src/index.mjs --check` and `node mcp/src/index.mjs --print-config` for ready-to-copy Claude Desktop/Codex connection settings. See [MCP setup and tools](mcp/README.md) for the complete guide, upload folder configuration, read-only mode and example prompts.
 
 ## Optional agent writing and execution
 
@@ -127,7 +127,7 @@ Before upgrading, keep an untouched stopped-process backup. Verify a **second co
 
 An empty Board offers **Create first component**. Choosing **Add task** in a column can create the first parent and child together. Project progress includes components. Task progress excludes them. Open **Notes** in task details to follow notes across hierarchy changes.
 
-When another tab or MCP edits the same task, review the current and local values. **Use current version** discards the draft. **Use my edits** applies only fields changed from the draft baseline. Closing a conflict keeps it in this browser. Resolve drafts before clearing browser data.
+Visible windows check for external changes every three seconds and when focus or connectivity returns. An unchanged workspace transfers no response body. The sidebar reports API connectivity. When another tab or MCP edits the same task, review the current and local values. **Use current version** discards the draft. **Use my edits** applies only fields changed from the draft baseline. Closing a conflict keeps it in this browser. Resolve drafts before clearing browser data.
 
 
 ## Validation

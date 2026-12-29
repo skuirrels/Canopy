@@ -1,0 +1,14 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/workspace'
+order: 11600
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Workspace contains the created hierarchy and a refresh validator', () => {
+        pm.response.to.have.status(200);
+        const ids = JSON.parse(pm.collectionVariables.get('batchIds'));
+        pm.expect(pm.response.json().items.find(item => item.id === ids.child).parentId).to.equal(ids.parent);
+        pm.response.to.have.header('ETag');
+      });
