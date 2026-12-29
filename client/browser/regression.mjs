@@ -191,14 +191,21 @@ try {
   ]) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(250);
-    const row = await page.locator('.epic-task-row').first().boundingBox();
+    const taskRow = page.locator('.epic-task-row').first();
+    const row = await taskRow.boundingBox();
+    const visibleBottom = await taskRow.evaluate(node =>
+      Math.min(...['.epic-component', '.epics-scroll'].map(selector => node.closest(selector).getBoundingClientRect().bottom)),
+    );
     assert.ok(
-      row && row.y + row.height <= height && row.x + row.width <= width,
+      row && row.y + row.height <= Math.min(visibleBottom, height) && row.x + row.width <= width,
       'First task fully visible at ' + width,
     );
     if (process.env.CANOPY_CAPTURE) await page.screenshot({ path: 'tmp/components-' + width + '.png' });
   }
   await scan('components');
+  await button(page, 'Open Tasks for component Release').click();
+  await page.locator('.component-task-list .epic-task-row').first().waitFor();
+  await button(page, 'All components').click();
   await api('projects', { name: 'First use', color: '#326cb2', description: 'Test' });
   await page.reload();
   await page
